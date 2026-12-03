@@ -11,6 +11,7 @@ import com.buddyapps.ehreader.domain.model.SourceSite
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.FormBody
 import javax.inject.Inject
@@ -94,7 +95,9 @@ class AuthRepository @Inject constructor(
             val home = requestCoordinator.getHtml(url = E_HENTAI_URL, referer = FORUMS_HOME_URL)
             parser.checkForErrorPage(home.body, SourceSite.E_HENTAI)
             val accountName = parser.parseAccountName(home.body)
-            if (accountName.isNullOrBlank()) {
+                ?.takeIf { it.isNotBlank() }
+                ?: cleanUser
+            if (home.code !in 200..299 || !cookieJar.hasValidAuthCookies()) {
                 cookieJar.clearAuthCookies()
                 _loginStatus.value = buildCurrentStatus()
                 return LoginResult.Failure(
@@ -106,10 +109,14 @@ class AuthRepository @Inject constructor(
             // 4) ExHentai usa outro domínio: visitar o site obtém o cookie igneous.
             //    Falha aqui não invalida a sessão já confirmada no E-Hentai.
             var hasExHentaiAccess = false
-            runCatching {
+            try {
                 val ex = requestCoordinator.getHtml(url = EXHENTAI_URL, referer = E_HENTAI_URL)
                 parser.checkForErrorPage(ex.body, SourceSite.EX_HENTAI)
                 hasExHentaiAccess = cookieJar.hasExHentaiCookie() && ex.body.isNotBlank()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                hasExHentaiAccess = false
             }
 
             val updated = LoginStatus(
@@ -120,9 +127,18 @@ class AuthRepository @Inject constructor(
             )
             _loginStatus.value = updated
             LoginResult.Success(updated)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: SourceException) {
             _loginStatus.value = buildCurrentStatus()
             LoginResult.Failure(e.error, e.message)
+        } catch (e: Exception) {
+            _loginStatus.value = buildCurrentStatus()
+            LoginResult.Failure(
+                SourceError.Unknown(e.message.orEmpty()),
+                e.message?.takeIf { it.isNotBlank() }
+                    ?: context.getString(R.string.login_error_session)
+            )
         }
     }
 

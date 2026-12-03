@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.buddyapps.ehreader.data.source.EHentaiSource
 import com.buddyapps.ehreader.data.repository.LibraryRepository
 import com.buddyapps.ehreader.data.settings.SettingsRepository
+import com.buddyapps.ehreader.domain.model.EhCategory
 import com.buddyapps.ehreader.domain.model.GalleryPage
+import com.buddyapps.ehreader.domain.model.GallerySummary
 import com.buddyapps.ehreader.domain.model.ReadingMode
 import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceException
@@ -14,6 +16,7 @@ import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.domain.source.HentaiSource
 import com.buddyapps.ehreader.ui.common.RateLimitController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +45,7 @@ class ReaderViewModel @Inject constructor(
 
     private val gid: Long = checkNotNull(savedStateHandle.get<Long>("gid"))
     private val token: String = checkNotNull(savedStateHandle.get<String>("token"))
+    private val title: String = savedStateHandle.get<String>("title").orEmpty()
     private val startPage: Int = savedStateHandle.get<Int>("startPage") ?: 1
     private val knownPageCount: Int = savedStateHandle.get<Int>("pageCount") ?: 0
 
@@ -58,7 +62,9 @@ class ReaderViewModel @Inject constructor(
     private val loadedChunks = mutableSetOf<Int>()
     private val resolvingPages = mutableSetOf<Int>()
     private var hasMore = true
+    private var failedChunkIndex: Int? = null
     private var chunkJob: Job? = null
+    private var progressJob: Job? = null
 
     private val rateLimit = RateLimitController(
         scope = viewModelScope,
@@ -70,47 +76,51 @@ class ReaderViewModel @Inject constructor(
         viewModelScope.launch {
             val offline = runCatching { library.getOfflinePages(gid) }.getOrDefault(emptyList())
             offline.forEach { loadedPages[it.pageNumber] = it }
-            if (offline.isNotEmpty()) {
-                loadedChunks += (0 until ((offline.size + 19) / 20)).toSet()
-            }
             val savedPage = runCatching { library.getLastReadPage(gid) }.getOrDefault(startPage)
+            val restoredPage = if (startPage > 1) startPage else savedPage.coerceAtLeast(1)
+            val offlineComplete = knownPageCount > 0 &&
+                (1..knownPageCount).all(loadedPages::containsKey)
+            hasMore = !offlineComplete
+
             _uiState.value = _uiState.value.copy(
-                currentPage = if (startPage > 1) startPage else savedPage.coerceAtLeast(1),
+                currentPage = restoredPage,
                 totalPages = maxOf(knownPageCount, offline.size),
                 readingMode = settings.settings.value.readingMode,
                 pages = sortedPages(),
-                state = if (offline.isNotEmpty() && offline.size >= knownPageCount && knownPageCount > 0) {
-                    UiState.Success(sortedPages())
-                } else {
-                    UiState.Loading
-                }
+                state = if (offlineComplete) UiState.Success(sortedPages()) else UiState.Loading,
+                endReached = offlineComplete
             )
-            if (_uiState.value.state !is UiState.Success) loadChunk(0)
+            if (!offlineComplete) loadChunk(0)
         }
     }
 
     fun retry() {
-        chunkJob?.cancel()
-        loadedPages.clear()
-        loadedChunks.clear()
-        resolvingPages.clear()
-        hasMore = true
         rateLimit.cancel()
-        loadChunk(0)
+        val chunkIndex = failedChunkIndex
+            ?: ((_uiState.value.currentPage - 1).coerceAtLeast(0) / EHentaiSource.PAGE_CHUNK_SIZE)
+        _uiState.value = _uiState.value.copy(
+            state = if (loadedPages.isEmpty()) UiState.Loading else UiState.Success(sortedPages())
+        )
+        loadChunk(chunkIndex)
     }
 
     fun onPageChanged(page: Int) {
         val safePage = page.coerceAtLeast(1)
         _uiState.value = _uiState.value.copy(currentPage = safePage)
 
-        viewModelScope.launch {
-            runCatching { library.updateProgressOnly(gid, safePage) }
+        progressJob?.cancel()
+        progressJob = viewModelScope.launch {
+            runCatching { library.saveProgress(progressSummary(), safePage) }
         }
 
-        ensureChunk((safePage - 1) / EHentaiSource.PAGE_CHUNK_SIZE)
-        ((safePage - 1)..(safePage + 2)).forEach { index ->
-            sortedPages().getOrNull(index)?.let(::resolveIfNeeded)
-        }
+        requestPagesAroundCurrent(safePage)
+        loadedPages.values
+            .filter { it.pageNumber in safePage..(safePage + RESOLVE_AHEAD_PAGES) }
+            .forEach(::resolveIfNeeded)
+    }
+
+    fun ensurePageAvailable(page: Int) {
+        requestPagesAroundCurrent(page.coerceAtLeast(1))
     }
 
     fun resolveIfNeeded(page: GalleryPage) {
@@ -122,8 +132,10 @@ class ReaderViewModel @Inject constructor(
                 val resolved = source.resolvePageImage(page)
                 loadedPages[page.pageNumber] = resolved
                 publishPages()
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                // Mantém a miniatura como fallback; o usuário pode tocar para recarregar.
+                // Mantém a miniatura como fallback; o usuário pode tentar novamente depois.
             } finally {
                 resolvingPages -= page.pageNumber
             }
@@ -133,17 +145,48 @@ class ReaderViewModel @Inject constructor(
     fun setReadingMode(mode: ReadingMode) {
         settings.updateReadingMode(mode)
         _uiState.value = _uiState.value.copy(readingMode = mode)
+        requestPagesAroundCurrent(_uiState.value.currentPage)
     }
 
-    private fun publishPages() {
-        val pages = sortedPages()
-        _uiState.value = _uiState.value.copy(pages = pages, state = UiState.Success(pages))
-    }
+    private fun requestPagesAroundCurrent(page: Int) {
+        if (!hasMore) return
+        val current = page.coerceAtLeast(1).let { requested ->
+            val total = _uiState.value.totalPages
+            if (total > 0) requested.coerceAtMost(total) else requested
+        }
+        val targetChunk = (current - 1) / EHentaiSource.PAGE_CHUNK_SIZE
+        val loadedEnd = loadedPages.keys.maxOrNull() ?: 0
 
-    private fun sortedPages(): List<GalleryPage> = loadedPages.values.sortedBy { it.pageNumber }
+        if (targetChunk !in loadedChunks) {
+            val nextSequentialChunk = (loadedChunks.maxOrNull() ?: -1) + 1
+            val chunkToLoad = if (
+                _uiState.value.readingMode == ReadingMode.VERTICAL &&
+                current > loadedEnd &&
+                nextSequentialChunk <= targetChunk
+            ) {
+                nextSequentialChunk
+            } else {
+                targetChunk
+            }
+            ensureChunk(chunkToLoad)
+            return
+        }
+
+        if (loadedEnd > 0 && current >= loadedEnd - PREFETCH_AHEAD_PAGES) {
+            val nextChunk = (loadedChunks.maxOrNull() ?: -1) + 1
+            ensureChunk(nextChunk)
+        }
+    }
 
     private fun ensureChunk(chunkIndex: Int) {
         if (chunkIndex < 0 || chunkIndex in loadedChunks || !hasMore) return
+        if (_uiState.value.totalPages > 0 &&
+            chunkIndex * EHentaiSource.PAGE_CHUNK_SIZE >= _uiState.value.totalPages
+        ) {
+            hasMore = false
+            _uiState.value = _uiState.value.copy(endReached = true)
+            return
+        }
         if (_uiState.value.isLoadingMore) return
         loadChunk(chunkIndex)
     }
@@ -151,19 +194,30 @@ class ReaderViewModel @Inject constructor(
     private fun loadChunk(chunkIndex: Int) {
         if (chunkJob?.isActive == true) return
         chunkJob = viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoadingMore = chunkIndex > 0)
+            val hasExistingPages = loadedPages.isNotEmpty()
+            _uiState.value = _uiState.value.copy(
+                state = if (hasExistingPages) UiState.Success(sortedPages()) else UiState.Loading,
+                isLoadingMore = hasExistingPages || chunkIndex > 0
+            )
             rateLimit.cancel()
             try {
                 val result = source.pages(gid, token, chunkIndex)
                 result.pages.forEach { loadedPages[it.pageNumber] = it }
                 loadedChunks += chunkIndex
                 hasMore = result.hasMore
-                publishPages()
+                failedChunkIndex = null
+
+                val pages = sortedPages()
                 _uiState.value = _uiState.value.copy(
+                    pages = pages,
+                    state = if (pages.isEmpty()) UiState.Empty else UiState.Success(pages),
                     totalPages = maxOf(_uiState.value.totalPages, result.totalPages),
+                    isLoadingMore = false,
                     endReached = !result.hasMore
                 )
+                requestPagesAroundCurrent(_uiState.value.currentPage)
             } catch (e: SourceException) {
+                failedChunkIndex = chunkIndex
                 _uiState.value = _uiState.value.copy(
                     state = UiState.Error(
                         error = e.error,
@@ -175,13 +229,48 @@ class ReaderViewModel @Inject constructor(
                 )
                 rateLimit.handle(e.error)
             } catch (e: IOException) {
+                failedChunkIndex = chunkIndex
                 _uiState.value = _uiState.value.copy(
                     state = UiState.Error(SourceError.Offline),
+                    isLoadingMore = false
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failedChunkIndex = chunkIndex
+                _uiState.value = _uiState.value.copy(
+                    state = UiState.Error(SourceError.Unknown(e.message.orEmpty())),
                     isLoadingMore = false
                 )
             }
         }
     }
+
+    private fun publishPages() {
+        val pages = sortedPages()
+        val currentState = _uiState.value.state
+        val nextState = when {
+            currentState is UiState.Error -> currentState
+            pages.isEmpty() -> UiState.Empty
+            else -> UiState.Success(pages)
+        }
+        _uiState.value = _uiState.value.copy(pages = pages, state = nextState)
+    }
+
+    private fun sortedPages(): List<GalleryPage> = loadedPages.values.sortedBy { it.pageNumber }
+
+    private fun progressSummary(): GallerySummary = GallerySummary(
+        gid = gid,
+        token = token,
+        title = title,
+        coverUrl = "",
+        category = EhCategory.MISC,
+        uploader = "",
+        rating = 0f,
+        pageCount = knownPageCount,
+        postedAt = "",
+        sourceSite = settings.settings.value.sourceSite
+    )
 
     private fun setCountdown(seconds: Int?) {
         val current = _uiState.value.state
@@ -194,6 +283,12 @@ class ReaderViewModel @Inject constructor(
 
     override fun onCleared() {
         rateLimit.cancel()
+        progressJob?.cancel()
         super.onCleared()
+    }
+
+    companion object {
+        private const val PREFETCH_AHEAD_PAGES = 3
+        private const val RESOLVE_AHEAD_PAGES = 2
     }
 }

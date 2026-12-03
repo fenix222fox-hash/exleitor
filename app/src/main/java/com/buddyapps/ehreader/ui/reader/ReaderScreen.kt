@@ -3,6 +3,7 @@ package com.buddyapps.ehreader.ui.reader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +26,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +53,7 @@ import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.ui.common.EmptyState
 import com.buddyapps.ehreader.ui.common.ErrorState
 import com.buddyapps.ehreader.ui.common.LoadingState
+import com.buddyapps.ehreader.ui.common.displayMessage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,27 +70,47 @@ fun ReaderScreen(
     )
     val listState = rememberLazyListState()
     var didRestoreScroll by remember { mutableStateOf(false) }
+    var didRestorePager by remember { mutableStateOf(false) }
 
-    LaunchedEffect(pagerState.currentPage) {
-        if (ui.pages.isNotEmpty()) viewModel.onPageChanged(pagerState.currentPage + 1)
-    }
-
-    // Modo contínuo: restaura a última página lida e salva o progresso ao rolar.
-    LaunchedEffect(ui.readingMode) {
-        didRestoreScroll = false
-    }
-    LaunchedEffect(ui.readingMode, ui.pages.size) {
-        if (ui.readingMode == ReadingMode.VERTICAL && !didRestoreScroll && ui.pages.isNotEmpty()) {
-            val target = (ui.currentPage - 1).coerceIn(0, ui.pages.size - 1)
-            listState.scrollToItem(target)
-            didRestoreScroll = true
+    LaunchedEffect(pagerState.currentPage, ui.readingMode, didRestorePager) {
+        if (ui.readingMode == ReadingMode.HORIZONTAL && didRestorePager && ui.pages.isNotEmpty()) {
+            viewModel.onPageChanged(pagerState.currentPage + 1)
         }
     }
+
+    // Aguarda o progresso do Room antes de posicionar o pager/lista.
     LaunchedEffect(ui.readingMode) {
+        didRestoreScroll = false
+        didRestorePager = false
+    }
+    LaunchedEffect(ui.readingMode, ui.pages.size, ui.currentPage, pageCount) {
+        if (ui.readingMode == ReadingMode.HORIZONTAL && !didRestorePager && ui.pages.isNotEmpty()) {
+            val target = (ui.currentPage - 1).coerceIn(0, pageCount - 1)
+            if (pagerState.currentPage != target) pagerState.scrollToPage(target)
+            didRestorePager = true
+        }
+    }
+    LaunchedEffect(ui.readingMode, ui.pages, ui.currentPage) {
+        if (ui.readingMode != ReadingMode.VERTICAL || didRestoreScroll || ui.pages.isEmpty()) {
+            return@LaunchedEffect
+        }
+        val targetPage = ui.currentPage.coerceAtMost(ui.totalPages.takeIf { it > 0 } ?: ui.currentPage)
+        val targetIndex = ui.pages.indexOfFirst { it.pageNumber == targetPage }
+        if (targetIndex >= 0) {
+            listState.scrollToItem(targetIndex)
+            didRestoreScroll = true
+        } else {
+            viewModel.ensurePageAvailable(targetPage)
+        }
+    }
+    LaunchedEffect(ui.readingMode, ui.pages) {
         if (ui.readingMode != ReadingMode.VERTICAL) return@LaunchedEffect
-        snapshotFlow { listState.firstVisibleItemIndex + 1 }
+        snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
-            .collect { page -> viewModel.onPageChanged(page) }
+            .collect { index ->
+                val page = ui.pages.getOrNull(index)?.pageNumber
+                if (didRestoreScroll && page != null) viewModel.onPageChanged(page)
+            }
     }
 
     Scaffold(
@@ -196,6 +220,34 @@ fun ReaderScreen(
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                 )
+            }
+
+            val loadError = ui.state as? UiState.Error
+            if (loadError != null && ui.pages.isNotEmpty()) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    tonalElevation = 2.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = loadError.error.displayMessage(),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = viewModel::retry) {
+                            Text(stringResource(R.string.retry))
+                        }
+                    }
+                }
             }
         }
     }

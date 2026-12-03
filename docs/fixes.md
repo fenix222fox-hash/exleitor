@@ -81,4 +81,22 @@ Ordem executada, com `assembleDebug` após cada item. A suite `./gradlew test` p
 ## Build
 
 - `versionName = 1.0.1`, `versionCode = 2`.
-- APK assinado publicado no release `v1.0.1`.
+- O APK assinado da 1.0.1 foi gerado no checkout, mas a tag/release ainda não constava no GitHub. Essas correções passam a integrar o release 1.0.2.
+
+# Revisão de bugs — 1.0.2
+
+## Leitor, progresso e carregamento
+
+- `ui/reader/ReaderScreen.kt`: sincroniza o pager horizontal após carregar o progresso do Room. O modo vertical espera até a página salva estar disponível antes de marcar a restauração como concluída; o progresso usa o número real da página e não o índice da lista. Falhas ao carregar blocos continuam visíveis com retry sem esconder as páginas já carregadas.
+- `ui/reader/ReaderViewModel.kt`: mantém páginas e progresso em retries e refaz a requisição do bloco que falhou. Pré-carrega o próximo bloco a partir da página atual; no modo vertical carrega blocos sequenciais até a página salva, para que a rolagem contínua consiga alcançá-la. Salva progresso usando o resumo da galeria recebido pela rota.
+- `ui/reader/ZoomablePage.kt`: entrega um `File` local ao Coil para imagens baixadas, mantendo URLs remotas para páginas online.
+
+## Login
+
+- `data/network/AuthRepository.kt`: verifica a sessão pela resposta HTTP do E-Hentai e pelos cookies de autenticação válidos. A leitura do nome no cabeçalho é opcional e usa o usuário digitado como fallback; falhas inesperadas aparecem como erro em vez de deixar a operação sem resultado. Cancelamento de tela não é tratado como falha de login.
+
+## Versão e validação
+
+- `app/build.gradle.kts`: versão 1.0.2, `versionCode = 3`.
+- Nenhuma dependência nova foi necessária.
+- `./gradlew testDebugUnitTest assembleDebug assembleRelease` passa; `apksigner verify` confirma a assinatura do APK da 1.0.2.

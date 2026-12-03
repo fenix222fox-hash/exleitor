@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.GalleryPage
+import java.io.File
 import kotlin.math.hypot
 
 /** Página do leitor com zoom por pinça e duplo toque, pan e reset. */
@@ -126,9 +127,11 @@ fun ZoomablePage(
             ),
         contentAlignment = Alignment.Center
     ) {
-        val imageUrl = page.localFilePath ?: page.resolvedImageUrl ?: page.thumbnailUrl
+        val imageModel = page.localFilePath?.let(::File)
+            ?: page.resolvedImageUrl
+            ?: page.thumbnailUrl
         AsyncImage(
-            model = imageUrl,
+            model = imageModel,
             contentDescription = stringResource(R.string.cd_reader_page, page.pageNumber),
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
