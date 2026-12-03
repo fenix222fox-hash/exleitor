@@ -10,9 +10,7 @@
 
 # Serialização kotlinx das rotas tipadas e dos modelos de domínio.
 -keepattributes Signature, InnerClasses, EnclosingMethod
--keepclasseswithmembers class * {
-    @kotlinx.serialization.Serializable <members>;
-}
+-keep @kotlinx.serialization.Serializable class * { *; }
 -keepclassmembers class **$$serializer {
     *;
 }
