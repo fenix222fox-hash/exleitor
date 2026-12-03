@@ -164,6 +164,12 @@ class PersistentCookieJar @Inject constructor(
         }
     }
 
+    fun authExpirationTime(): Long? = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        cookiesByKey.values.filter { it.name in setOf("ipb_member_id", "ipb_pass_hash") && it.expiresAt > now }
+            .minOfOrNull { it.expiresAt }
+    }
+
     fun getMemberId(): String {
         synchronized(lock) {
             return getCookieValue("ipb_member_id").orEmpty()

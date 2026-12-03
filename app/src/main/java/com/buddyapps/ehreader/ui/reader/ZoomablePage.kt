@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
@@ -33,7 +35,9 @@ import kotlin.math.hypot
 fun ZoomablePage(
     page: GalleryPage,
     modifier: Modifier = Modifier,
-    onImageSize: ((width: Int, height: Int) -> Unit)? = null
+    onImageSize: ((width: Int, height: Int) -> Unit)? = null,
+    saturation: Float = 1f,
+    contrast: Float = 1f
 ) {
     var scale by remember(page.pageNumber) { mutableFloatStateOf(1f) }
     var offset by remember(page.pageNumber) { mutableStateOf(Offset.Zero) }
@@ -136,6 +140,7 @@ fun ZoomablePage(
             model = imageModel,
             contentDescription = stringResource(R.string.cd_reader_page, page.pageNumber),
             contentScale = ContentScale.Fit,
+            colorFilter = ColorFilter.colorMatrix(readerColorMatrix(saturation, contrast)),
             modifier = Modifier.fillMaxSize(),
             onSuccess = { state ->
                 val drawable = state.result.drawable
@@ -145,4 +150,16 @@ fun ZoomablePage(
             }
         )
     }
+}
+
+private fun readerColorMatrix(saturation: Float, contrast: Float): ColorMatrix {
+    val s = saturation.coerceIn(0f, 2f)
+    val c = contrast.coerceIn(0.5f, 1.5f)
+    val r = 0.213f * (1 - s); val g = 0.715f * (1 - s); val b = 0.072f * (1 - s)
+    return ColorMatrix(floatArrayOf(
+        (r + s) * c, g * c, b * c, 0f, 128f * (1 - c),
+        r * c, (g + s) * c, b * c, 0f, 128f * (1 - c),
+        r * c, g * c, (b + s) * c, 0f, 128f * (1 - c),
+        0f, 0f, 0f, 1f, 0f
+    ))
 }

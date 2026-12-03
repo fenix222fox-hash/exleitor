@@ -45,6 +45,11 @@ class EHentaiSource @Inject constructor(
         if (query.isNotBlank()) {
             urlBuilder.addQueryParameter("f_search", query)
         }
+        if ((filter.minPages ?: 0) > 0 || (filter.maxPages ?: 0) > 0) {
+            urlBuilder.addQueryParameter("advsearch", "1")
+            filter.minPages?.takeIf { it > 0 }?.let { urlBuilder.addQueryParameter("f_spf", it.toString()) }
+            filter.maxPages?.takeIf { it > 0 }?.let { urlBuilder.addQueryParameter("f_spt", it.toString()) }
+        }
         val catsMask = EhCategory.toExcludedBitmask(filter.categories)
         if (catsMask > 0) {
             urlBuilder.addQueryParameter("f_cats", catsMask.toString())

@@ -28,6 +28,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -76,6 +79,13 @@ fun SearchScreen(
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val translatedOnly by viewModel.translatedOnly.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
+    val minPages by viewModel.minPages.collectAsStateWithLifecycle()
+    val maxPages by viewModel.maxPages.collectAsStateWithLifecycle()
+    val excludedTags by viewModel.excludedTags.collectAsStateWithLifecycle()
+    val publishedFrom by viewModel.publishedFrom.collectAsStateWithLifecycle()
+    val publishedTo by viewModel.publishedTo.collectAsStateWithLifecycle()
+    val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
+    var advancedOpen by remember { mutableStateOf(false) }
     var languageMenuOpen by remember { mutableStateOf(false) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isLoadingMore by viewModel.isLoadingMore.collectAsStateWithLifecycle()
@@ -226,6 +236,37 @@ fun SearchScreen(
                 }
             }
 
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                TextButton(onClick = { advancedOpen = !advancedOpen }) {
+                    Text(stringResource(if (advancedOpen) R.string.search_advanced_hide else R.string.search_advanced_show))
+                }
+                if (advancedOpen) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(value = minPages, onValueChange = { viewModel.setAdvancedFilters(it, maxPages, excludedTags) }, label = { Text(stringResource(R.string.search_min_pages)) }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = maxPages, onValueChange = { viewModel.setAdvancedFilters(minPages, it, excludedTags) }, label = { Text(stringResource(R.string.search_max_pages)) }, modifier = Modifier.weight(1f), singleLine = true)
+                        }
+                        OutlinedTextField(value = excludedTags, onValueChange = { viewModel.setAdvancedFilters(minPages, maxPages, it) }, label = { Text(stringResource(R.string.search_excluded_tags)) }, supportingText = { Text(stringResource(R.string.search_excluded_tags_hint)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(value = publishedFrom, onValueChange = { viewModel.setPublishedPeriod(it, publishedTo) }, label = { Text(stringResource(R.string.search_published_from)) }, placeholder = { Text("AAAA-MM-DD") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = publishedTo, onValueChange = { viewModel.setPublishedPeriod(publishedFrom, it) }, label = { Text(stringResource(R.string.search_published_to)) }, placeholder = { Text("AAAA-MM-DD") }, modifier = Modifier.weight(1f), singleLine = true)
+                        }
+                        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = viewModel::applyAdvancedFilters, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.search_apply_filters)) }
+                            TextButton(onClick = viewModel::saveCurrentSearch, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.search_save)) }
+                        }
+                    }
+                }
+                if (savedSearches.isNotEmpty()) {
+                    Text(stringResource(R.string.search_saved), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                        lazyItems(savedSearches, key = { it }) { saved ->
+                            FilterChip(selected = false, onClick = { viewModel.applySavedSearch(saved) }, label = { Text(saved) }, trailingIcon = { IconButton(onClick = { viewModel.removeSavedSearch(saved) }) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_remove_saved, saved)) } })
+                        }
+                    }
+                }
+            }
+
             Box(modifier = Modifier.fillMaxSize()) {
                 UiStateContent(
                     state = state,
@@ -249,7 +290,7 @@ fun SearchScreen(
                         item(span = { GridItemSpan(2) }) {
                             RetryFooter(
                                 isLoading = isLoadingMore,
-                                hasMore = !endReached && galleries.isNotEmpty(),
+                                hasMore = !endReached && (galleries.isNotEmpty() || publishedFrom.isNotBlank() || publishedTo.isNotBlank()),
                                 onLoadMore = viewModel::loadMore
                             )
                         }

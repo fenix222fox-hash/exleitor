@@ -89,6 +89,14 @@ class LibraryRepository @Inject constructor(
         }
     }
 
+    suspend fun removeFavorite(gid: Long) {
+        dao.updateFavorite(gid, false, 0L)
+    }
+
+    suspend fun removeFromHistory(gid: Long) {
+        dao.clearReadingHistory(gid)
+    }
+
     suspend fun getOfflinePages(gid: Long): List<GalleryPage> {
         return dao.getDownloadedPages(gid).mapNotNull { entity ->
             if (isDownloadedPageAvailable(entity.localPath)) {
@@ -110,6 +118,21 @@ class LibraryRepository @Inject constructor(
         return dao.getDownloadedPages(gid)
             .filter { isDownloadedPageAvailable(it.localPath) }
             .associate { it.pageNumber to it.localPath }
+    }
+
+    suspend fun downloadedStorageBytes(): Long = withContext(Dispatchers.IO) {
+        dao.getAllDownloadedPages().sumOf { page ->
+            if (page.localPath.startsWith("content://")) {
+                runCatching { DocumentFile.fromSingleUri(context, Uri.parse(page.localPath))?.length() ?: 0L }.getOrDefault(0L)
+            } else File(page.localPath).length()
+        }
+    }
+
+    suspend fun clearOldDownloads(keepNewest: Int = 5): Int = withContext(Dispatchers.IO) {
+        val old = dao.getDownloadsOldestFirst().filter { it.status == DownloadStatus.COMPLETED.name }
+        val targets = old.take((old.size - keepNewest).coerceAtLeast(0))
+        targets.forEach { deleteDownload(it.gid) }
+        targets.size
     }
 
     suspend fun deleteDownload(gid: Long) = withContext(Dispatchers.IO) {
@@ -228,6 +251,7 @@ class LibraryRepository @Inject constructor(
         rating = rating,
         pageCount = pageCount,
         postedAt = postedAt,
+        language = language,
         sourceSite = runCatching { SourceSite.valueOf(sourceSite) }.getOrDefault(SourceSite.E_HENTAI)
     )
 

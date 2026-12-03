@@ -22,10 +22,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.Surface
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -34,7 +39,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.asPaddingValues
 import android.content.Intent
+import android.Manifest
+import android.os.Build
+import androidx.core.content.ContextCompat
+import android.app.Activity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -57,6 +68,11 @@ fun SettingsScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val customDownloadFolder by viewModel.customDownloadFolder.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.setNotifyUpdates(true)
+    }
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(viewModel::exportBackup) }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importBackup) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching {
@@ -73,6 +89,10 @@ fun SettingsScreen(
     val message by viewModel.message.collectAsStateWithLifecycle()
     val loginError by viewModel.loginError.collectAsStateWithLifecycle()
     val isLoggingIn by viewModel.isLoggingIn.collectAsStateWithLifecycle()
+    val storageBytes by viewModel.storageBytes.collectAsStateWithLifecycle()
+    val sessionExpiration by viewModel.sessionExpiration.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) { viewModel.refreshStorage() }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val messageText = message?.let { stringResource(it) }
@@ -135,6 +155,11 @@ fun SettingsScreen(
                             )
                         }
                         if (loginStatus.isLoggedIn) {
+                            val expiresAt = sessionExpiration ?: Long.MAX_VALUE
+                            if (expiresAt - System.currentTimeMillis() < 7L * 24L * 60L * 60L * 1000L) {
+                                Text(stringResource(R.string.settings_session_expiring), color = MaterialTheme.colorScheme.error)
+                                OutlinedButton(onClick = viewModel::renewSession, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_session_renew)) }
+                            }
                             Text(
                                 text = stringResource(
                                     if (loginStatus.hasExHentaiAccess) {
@@ -167,18 +192,6 @@ fun SettingsScreen(
                             } else {
                                 Text(stringResource(R.string.settings_login))
                             }
-                        }
-                        if (isWebLoginOpen) {
-                            LoginWebView()
-                            OutlinedButton(
-                                onClick = { viewModel.completeWebLogin(readLoginCookiesFromWebView()) },
-                                enabled = !isLoggingIn,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            ) { Text(stringResource(R.string.settings_login_verify)) }
-                            OutlinedButton(
-                                onClick = viewModel::cancelWebLogin,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            ) { Text(stringResource(R.string.settings_login_cancel)) }
                         }
                         if (loginStatus.isLoggedIn) {
                             OutlinedButton(
@@ -271,15 +284,95 @@ fun SettingsScreen(
 
             item {
                 SectionTitle(stringResource(R.string.settings_reading_title))
-                SingleChoiceRow(
-                    values = ReadingMode.entries,
-                    selected = settings.readingMode,
-                    onSelect = viewModel::setReadingMode,
-                    label = { it.displayLabel() }
-                )
+                SingleChoiceRow(values = ReadingMode.entries, selected = settings.readingMode, onSelect = viewModel::setReadingMode, label = { it.displayLabel() })
+                Text(stringResource(R.string.settings_brightness, (settings.readerBrightness * 100).toInt()), style = MaterialTheme.typography.bodyMedium)
+                Slider(value = settings.readerBrightness, onValueChange = viewModel::setReaderBrightness, valueRange = -1f..1f)
+                Text(stringResource(R.string.settings_saturation, settings.imageSaturation), style = MaterialTheme.typography.bodyMedium)
+                Slider(value = settings.imageSaturation, onValueChange = viewModel::setImageSaturation, valueRange = 0f..2f)
+                Text(stringResource(R.string.settings_contrast, settings.imageContrast), style = MaterialTheme.typography.bodyMedium)
+                Slider(value = settings.imageContrast, onValueChange = viewModel::setImageContrast, valueRange = 0.5f..1.5f)
+                Text(stringResource(R.string.settings_autoscroll, settings.autoScrollSeconds), style = MaterialTheme.typography.bodyMedium)
+                Slider(value = settings.autoScrollSeconds.toFloat(), onValueChange = { viewModel.setAutoScrollSeconds(it.toInt()) }, valueRange = 0f..60f, steps = 11)
+                SettingSwitch(R.string.settings_rotation_lock, settings.lockRotation, viewModel::setRotationLock)
+            }
+
+            item {
+                SectionTitle(stringResource(R.string.settings_storage_title))
+                Text(stringResource(R.string.settings_storage_size, storageBytes / (1024f * 1024f)), style = MaterialTheme.typography.bodyMedium)
+                val available = android.os.StatFs(android.os.Environment.getDataDirectory().path).availableBytes
+                if (available < 512L * 1024L * 1024L) Text(stringResource(R.string.settings_storage_low), color = MaterialTheme.colorScheme.error)
+                OutlinedButton(onClick = viewModel::clearOldDownloads, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_storage_clear_old)) }
+                OutlinedButton(onClick = viewModel::clearImageCache, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_cache_clear)) }
+            }
+
+            item {
+                SectionTitle(stringResource(R.string.settings_notifications_title))
+                SettingSwitch(R.string.settings_notify_complete, settings.notifyDownloadComplete, viewModel::setNotifyComplete)
+                SettingSwitch(R.string.settings_notify_failure, settings.notifyDownloadFailure, viewModel::setNotifyFailure)
+                SettingSwitch(R.string.settings_notify_updates, settings.notifyUpdates) { enabled ->
+                    if (!enabled) viewModel.setNotifyUpdates(false)
+                    else if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        viewModel.setNotifyUpdates(true)
+                    } else {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+            }
+
+            item {
+                SectionTitle(stringResource(R.string.settings_backup_title))
+                Text(stringResource(R.string.settings_backup_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = { exportPicker.launch("exleitor-backup.json") }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_backup_export)) }
+                OutlinedButton(onClick = { importPicker.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_backup_import)) }
+            }
+
+            item {
+                SectionTitle(stringResource(R.string.settings_interface_language_title))
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("system" to R.string.settings_interface_system, "pt-BR" to R.string.language_portuguese, "en" to R.string.settings_interface_english).forEach { (code, label) ->
+                        FilterChip(selected = settings.interfaceLanguage == code, onClick = { viewModel.setInterfaceLanguage(code); (context as? Activity)?.recreate() }, label = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp))
+                    }
+                }
             }
         }
     }
+
+    if (isWebLoginOpen) {
+        Dialog(
+            onDismissRequest = viewModel::cancelWebLogin,
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                Column(modifier = Modifier.fillMaxSize().padding(WindowInsets.systemBars.asPaddingValues())) {
+                    TopAppBar(
+                        title = { Text(stringResource(R.string.settings_login_title)) },
+                        navigationIcon = {
+                            IconButton(onClick = viewModel::cancelWebLogin) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                            }
+                        }
+                    )
+                    LoginWebView(modifier = Modifier.weight(1f).fillMaxWidth())
+                    Button(
+                        onClick = { viewModel.completeWebLogin(readLoginCookiesFromWebView()) },
+                        enabled = !isLoggingIn,
+                        modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 52.dp)
+                    ) {
+                        if (isLoggingIn) CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary)
+                        else Text(stringResource(R.string.settings_login_verify))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitch(label: Int, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    androidx.compose.material3.ListItem(
+        headlineContent = { Text(stringResource(label)) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = onChecked) }
+    )
 }
 
 @Composable

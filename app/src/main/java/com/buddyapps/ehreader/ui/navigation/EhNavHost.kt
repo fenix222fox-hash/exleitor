@@ -27,6 +27,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.AppSettings
 import com.buddyapps.ehreader.ui.gallery.GalleryDetailScreen
@@ -60,7 +61,8 @@ sealed interface EhRoute {
         val token: String,
         val title: String,
         val startPage: Int,
-        val pageCount: Int
+        val pageCount: Int,
+        val offlineOnly: Boolean = false
     ) : EhRoute
 }
 
@@ -191,7 +193,10 @@ fun EhNavHost(
                     onOpenGallery = { gid, token ->
                         navController.navigate(EhRoute.Gallery(gid, token))
                     },
-                    onSettings = { navController.navigate(EhRoute.Settings) }
+                    onSettings = { navController.navigate(EhRoute.Settings) },
+                    onSearch = { navController.navigate(EhRoute.Search) { popUpTo(EhRoute.Search) { inclusive = false }; launchSingleTop = true } },
+                    onPopular = { navController.navigate(EhRoute.Popular) { launchSingleTop = true } },
+                    onOpenOffline = { gid, token, title, count -> navController.navigate(EhRoute.Reader(gid, token, title, 1, count, offlineOnly = true)) }
                 )
             }
 
@@ -208,8 +213,8 @@ fun EhNavHost(
                 )
             }
 
-            composable<EhRoute.Reader> {
-                ReaderScreen(onBack = { navController.popBackStack() })
+            composable<EhRoute.Reader> { entry ->
+                ReaderScreen(onBack = { navController.popBackStack() }, offlineOnly = entry.toRoute<EhRoute.Reader>().offlineOnly)
             }
 
             composable<EhRoute.Settings> {

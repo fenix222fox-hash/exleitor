@@ -48,6 +48,7 @@ class ReaderViewModel @Inject constructor(
     private val title: String = savedStateHandle.get<String>("title").orEmpty()
     private val startPage: Int = savedStateHandle.get<Int>("startPage") ?: 1
     private val knownPageCount: Int = savedStateHandle.get<Int>("pageCount") ?: 0
+    private val offlineOnly: Boolean = savedStateHandle.get<Boolean>("offlineOnly") ?: false
 
     private val _uiState = MutableStateFlow(
         ReaderUiState(
@@ -57,6 +58,7 @@ class ReaderViewModel @Inject constructor(
         )
     )
     val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
+    val appSettings = settings.settings
 
     private val loadedPages = linkedMapOf<Int, GalleryPage>()
     private val loadedChunks = mutableSetOf<Int>()
@@ -80,17 +82,17 @@ class ReaderViewModel @Inject constructor(
             val restoredPage = if (startPage > 1) startPage else savedPage.coerceAtLeast(1)
             val offlineComplete = knownPageCount > 0 &&
                 (1..knownPageCount).all(loadedPages::containsKey)
-            hasMore = !offlineComplete
+            hasMore = !offlineComplete && !offlineOnly
 
             _uiState.value = _uiState.value.copy(
                 currentPage = restoredPage,
                 totalPages = maxOf(knownPageCount, offline.size),
                 readingMode = settings.settings.value.readingMode,
                 pages = sortedPages(),
-                state = if (offlineComplete) UiState.Success(sortedPages()) else UiState.Loading,
-                endReached = offlineComplete
+                state = if (offlineComplete || offlineOnly && offline.isNotEmpty()) UiState.Success(sortedPages()) else if (offlineOnly) UiState.Empty else UiState.Loading,
+                endReached = offlineComplete || offlineOnly
             )
-            if (!offlineComplete) loadChunk(0)
+            if (!offlineComplete && !offlineOnly) loadChunk(0)
         }
     }
 

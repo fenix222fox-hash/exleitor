@@ -190,6 +190,24 @@ class AuthRepository @Inject constructor(
         }
     }
 
+    fun authExpirationTime(): Long? = cookieJar.authExpirationTime()
+
+    suspend fun renewSession(): Boolean {
+        return try {
+            val response = requestCoordinator.getHtml(url = E_HENTAI_URL, referer = FORUMS_HOME_URL)
+            parser.checkForErrorPage(response.body, SourceSite.E_HENTAI)
+            val valid = response.code in 200..299 && cookieJar.hasValidAuthCookies()
+            if (!valid) cookieJar.clearAuthCookies()
+            _loginStatus.value = buildCurrentStatus()
+            valid
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _loginStatus.value = buildCurrentStatus()
+            false
+        }
+    }
+
     fun logout() {
         cookieJar.clearAuthCookies()
         settingsRepository.clearCredentials()

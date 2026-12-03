@@ -1,9 +1,14 @@
 package com.buddyapps.ehreader.ui.library
 
+import android.content.Intent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,32 +16,49 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,40 +66,82 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.DownloadStatus
+import com.buddyapps.ehreader.domain.model.GallerySummary
 import com.buddyapps.ehreader.ui.common.EmptyState
 import com.buddyapps.ehreader.ui.common.GalleryCard
+import com.buddyapps.ehreader.ui.common.GalleryTile
 import com.buddyapps.ehreader.ui.common.displayLabel
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+private enum class LibrarySort { ADDED, NAME, PAGES, RATING, TAGS, LANGUAGE }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun LibraryScreen(
     onOpenGallery: (Long, String) -> Unit,
     onSettings: () -> Unit,
+    onSearch: () -> Unit,
+    onPopular: () -> Unit,
+    onOpenOffline: (Long, String, String, Int) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = hiltViewModel()
 ) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }
+    var gridMode by remember { mutableStateOf(false) }
+    var sort by remember { mutableStateOf(LibrarySort.ADDED) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var language by remember { mutableStateOf<String?>(null) }
+    var languageMenu by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<Long>()) }
+    var pendingDelete by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
+    fun shareSelection() {
+        val links = when (selectedTab) {
+            0 -> ui.favorites.map { it.gallery }.filter { it.gid in selected }.map { "${it.title}\nhttps://${it.sourceSite.host}/g/${it.gid}/${it.token}/" }
+            1 -> ui.history.map { it.gallery }.filter { it.gid in selected }.map { "${it.title}\nhttps://${it.sourceSite.host}/g/${it.gid}/${it.token}/" }
+            else -> ui.downloads.filter { it.gid in selected }.map { "${it.title}\nhttps://e-hentai.org/g/${it.gid}/${it.token}/" }
+        }
+        if (links.isEmpty()) return
+        val text = links.joinToString("\n")
+        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }, context.getString(R.string.library_share_title)))
+    }
+
+    fun sortRows(rows: List<GallerySummary>): List<GallerySummary> {
+        val filtered = rows.filter { row ->
+            (query.isBlank() || row.title.contains(query, true) || row.tagsPreview.any { it.contains(query, true) }) &&
+                (language == null || row.language.contains(language!!, true))
+        }
+        return when (sort) {
+            LibrarySort.ADDED -> filtered
+            LibrarySort.NAME -> filtered.sortedBy { it.title.lowercase() }
+            LibrarySort.PAGES -> filtered.sortedByDescending { it.pageCount }
+            LibrarySort.RATING -> filtered.sortedByDescending { it.rating }
+            LibrarySort.TAGS -> filtered.sortedBy { it.tagsPreview.joinToString().lowercase() }
+            LibrarySort.LANGUAGE -> filtered.sortedBy { it.language.lowercase() }
+        }
+    }
+
     Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             LargeTopAppBar(
-                title = { Text(stringResource(R.string.tab_library)) },
+                title = { Text(if (selected.isEmpty()) stringResource(R.string.tab_library) else stringResource(R.string.library_selected_count, selected.size)) },
                 scrollBehavior = scrollBehavior,
                 actions = {
-                    IconButton(
-                        onClick = onSettings,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Settings,
-                            contentDescription = stringResource(R.string.cd_settings)
-                        )
+                    if (selected.isNotEmpty()) {
+                        IconButton(onClick = ::shareSelection) { Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.library_share_title)) }
+                        IconButton(onClick = { pendingDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.cd_delete_download)) }
+                    } else {
+                        IconButton(onClick = onSettings, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cd_settings))
+                        }
                     }
                 }
             )
@@ -85,72 +149,103 @@ fun LibraryScreen(
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
             PrimaryTabRow(selectedTabIndex = selectedTab) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text(stringResource(R.string.library_tab_favorites)) },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text(stringResource(R.string.library_tab_downloads)) },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                )
+                listOf(R.string.library_tab_favorites, R.string.library_tab_history, R.string.library_tab_downloads).forEachIndexed { i, label ->
+                    Tab(selected = selectedTab == i, onClick = { selectedTab = i; selected = emptySet() }, text = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp))
+                }
+            }
+
+            if (selectedTab != 2) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(stringResource(R.string.library_filter_hint)) })
+                    Box {
+                        TextButton(onClick = { sortMenu = true }) { Text(stringResource(sort.label())) }
+                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            LibrarySort.entries.forEach { value -> DropdownMenuItem(text = { Text(stringResource(value.label())) }, onClick = { sort = value; sortMenu = false }) }
+                        }
+                    }
+                    IconButton(onClick = { gridMode = !gridMode }) {
+                        Icon(if (gridMode) Icons.AutoMirrored.Filled.List else Icons.Filled.GridView, contentDescription = stringResource(if (gridMode) R.string.library_view_list else R.string.library_view_grid))
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box {
+                        FilterChip(selected = language != null, onClick = { languageMenu = true }, label = { Text(stringResource(language?.let { R.string.library_filter_language } ?: R.string.library_filter_all_languages)) })
+                        DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                            listOf(null to R.string.library_filter_all_languages, "English" to R.string.language_english, "Japanese" to R.string.language_japanese, "Portuguese" to R.string.language_portuguese, "Spanish" to R.string.language_spanish).forEach { (code, label) ->
+                                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { language = code; languageMenu = false })
+                            }
+                        }
+                    }
+                    if (selected.isNotEmpty()) TextButton(onClick = { selected = emptySet() }) { Text(stringResource(R.string.library_clear_selection)) }
+                }
             }
 
             when (selectedTab) {
-                0 -> {
-                    if (ui.favorites.isEmpty()) {
-                        EmptyState(message = stringResource(R.string.library_empty_favorites))
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(ui.favorites, key = { it.gallery.gid }) { entry ->
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    GalleryCard(
-                                        summary = entry.gallery,
-                                        onClick = {
-                                            onOpenGallery(entry.gallery.gid, entry.gallery.token)
-                                        }
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.library_last_page, entry.lastReadPage),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(start = 16.dp)
-                                    )
-                                }
+                0 -> GalleryCollection(
+                    rows = sortRows(ui.favorites.map { it.gallery }), emptyMessage = R.string.library_empty_favorites,
+                    selected = selected, gridMode = gridMode, onToggle = { id -> selected = selected.toggle(id) },
+                    onOpen = { onOpenGallery(it.gid, it.token) }, onSearch = onSearch, onPopular = onPopular
+                )
+                1 -> GalleryCollection(
+                    rows = sortRows(ui.history.map { it.gallery }), emptyMessage = R.string.library_empty_history,
+                    selected = selected, gridMode = gridMode, onToggle = { id -> selected = selected.toggle(id) },
+                    onOpen = { onOpenGallery(it.gid, it.token) }, onSearch = onSearch, onPopular = onPopular
+                )
+                else -> {
+                    if (ui.downloads.isEmpty()) EmptyActions(R.string.library_empty_downloads, onSearch, onPopular)
+                    else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(ui.downloads, key = { it.gid }) { item ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = item.gid in selected, onCheckedChange = { selected = selected.toggle(item.gid) })
+                                DownloadItem(item.title, item.status, item.downloadedPages, item.pageCount,
+                                    item.errorMessage,
+                                    onOpenOffline = { onOpenOffline(item.gid, item.token, item.title, item.pageCount) },
+                                    onResume = { viewModel.resumeDownload(item.gid) },
+                                    onPause = { viewModel.pauseDownload(item.gid) },
+                                    onDelete = { viewModel.deleteDownload(item.gid) },
+                                    modifier = Modifier.weight(1f))
                             }
                         }
                     }
                 }
+            }
+        }
+    }
 
-                else -> {
-                    if (ui.downloads.isEmpty()) {
-                        EmptyState(message = stringResource(R.string.library_empty_downloads))
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(ui.downloads, key = { it.gid }) { download ->
-                                DownloadItem(
-                                    title = download.title,
-                                    status = download.status,
-                                    downloadedPages = download.downloadedPages,
-                                    pageCount = download.pageCount,
-                                    onResume = { viewModel.resumeDownload(download.gid) },
-                                    onPause = { viewModel.pauseDownload(download.gid) },
-                                    onDelete = { viewModel.deleteDownload(download.gid) }
-                                )
-                            }
-                        }
-                    }
+    if (pendingDelete) AlertDialog(
+        onDismissRequest = { pendingDelete = false },
+        title = { Text(stringResource(R.string.library_delete_selected_title)) },
+        text = { Text(stringResource(R.string.library_delete_selected_message, selected.size)) },
+        confirmButton = { TextButton(onClick = { viewModel.deleteSelected(selectedTab, selected); selected = emptySet(); pendingDelete = false }) { Text(stringResource(R.string.cd_delete_download)) } },
+        dismissButton = { TextButton(onClick = { pendingDelete = false }) { Text(stringResource(R.string.settings_login_cancel)) } }
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
+@Composable
+private fun GalleryCollection(
+    rows: List<GallerySummary>, emptyMessage: Int, selected: Set<Long>, gridMode: Boolean,
+    onToggle: (Long) -> Unit, onOpen: (GallerySummary) -> Unit, onSearch: () -> Unit, onPopular: () -> Unit
+) {
+    if (rows.isEmpty()) {
+        EmptyActions(emptyMessage, onSearch, onPopular)
+        return
+    }
+    if (gridMode) {
+        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            gridItems(rows, key = { it.gid }) { row ->
+                Box {
+                    GalleryTile(row, onClick = { if (selected.isNotEmpty()) onToggle(row.gid) else onOpen(row) })
+                    Checkbox(checked = row.gid in selected, onCheckedChange = { onToggle(row.gid) }, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
+                }
+            }
+        }
+    } else {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(rows, key = { it.gid }) { row ->
+                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (selected.isNotEmpty()) onToggle(row.gid) else onOpen(row) }, onLongClick = { onToggle(row.gid) }), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = row.gid in selected, onCheckedChange = { onToggle(row.gid) })
+                    GalleryCard(summary = row, onClick = { if (selected.isNotEmpty()) onToggle(row.gid) else onOpen(row) }, modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -158,71 +253,41 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun DownloadItem(
-    title: String,
-    status: DownloadStatus,
-    downloadedPages: Int,
-    pageCount: Int,
-    onResume: () -> Unit,
-    onPause: () -> Unit,
-    onDelete: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = stringResource(
-                    R.string.download_item_status,
-                    status.displayLabel(),
-                    downloadedPages,
-                    pageCount
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            LinearProgressIndicator(
-                progress = {
-                    if (pageCount > 0) (downloadedPages.toFloat() / pageCount).coerceIn(0f, 1f) else 0f
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            androidx.compose.foundation.layout.Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (status == DownloadStatus.PAUSED || status == DownloadStatus.FAILED) {
-                    IconButton(onClick = onResume, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = stringResource(R.string.cd_resume_download)
-                        )
-                    }
-                }
-                if (status == DownloadStatus.QUEUED || status == DownloadStatus.DOWNLOADING) {
-                    IconButton(onClick = onPause, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Icon(
-                            imageVector = Icons.Filled.Pause,
-                            contentDescription = stringResource(R.string.cd_pause_download)
-                        )
-                    }
-                }
-                IconButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = stringResource(R.string.cd_delete_download)
-                    )
-                }
+private fun EmptyActions(message: Int, onSearch: () -> Unit, onPopular: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text(stringResource(message), style = MaterialTheme.typography.bodyLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 16.dp)) {
+            Button(onClick = onSearch) { Text(stringResource(R.string.tab_search)) }
+            Button(onClick = onPopular) { Text(stringResource(R.string.tab_popular)) }
+        }
+    }
+}
+
+@Composable
+private fun DownloadItem(title: String, status: DownloadStatus, downloadedPages: Int, pageCount: Int, error: String?, onOpenOffline: () -> Unit, onResume: () -> Unit, onPause: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+    Card(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (status == DownloadStatus.COMPLETED && downloadedPages >= pageCount) TextButton(onClick = onOpenOffline) { Text(stringResource(R.string.library_open_offline)) }
+            Text(stringResource(R.string.download_item_status, status.displayLabel(), downloadedPages, pageCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LinearProgressIndicator(progress = { if (pageCount > 0) (downloadedPages.toFloat() / pageCount).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth())
+            if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (status == DownloadStatus.PAUSED || status == DownloadStatus.FAILED) IconButton(onClick = onResume, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.cd_resume_download)) }
+                if (status == DownloadStatus.QUEUED || status == DownloadStatus.DOWNLOADING) IconButton(onClick = onPause, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.Pause, contentDescription = stringResource(R.string.cd_pause_download)) }
+                IconButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.cd_delete_download)) }
             }
         }
     }
 }
+
+private fun LibrarySort.label(): Int = when (this) {
+    LibrarySort.ADDED -> R.string.library_sort_added
+    LibrarySort.NAME -> R.string.library_sort_name
+    LibrarySort.PAGES -> R.string.library_sort_pages
+    LibrarySort.RATING -> R.string.library_sort_rating
+    LibrarySort.TAGS -> R.string.library_sort_tags
+    LibrarySort.LANGUAGE -> R.string.library_sort_language
+}
+
+private fun Set<Long>.toggle(id: Long): Set<Long> = if (id in this) this - id else this + id

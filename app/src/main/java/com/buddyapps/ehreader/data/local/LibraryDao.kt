@@ -21,8 +21,14 @@ interface LibraryDao {
     @Query("SELECT * FROM galleries WHERE gid = :gid LIMIT 1")
     suspend fun getGallery(gid: Long): GalleryEntity?
 
+    @Query("SELECT * FROM galleries")
+    suspend fun getAllGalleries(): List<GalleryEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertGallery(entity: GalleryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGalleries(entities: List<GalleryEntity>)
 
     @Query("UPDATE galleries SET isFavorite = :favorite, favoritedAt = :timestamp WHERE gid = :gid")
     suspend fun updateFavorite(gid: Long, favorite: Boolean, timestamp: Long)
@@ -30,8 +36,14 @@ interface LibraryDao {
     @Query("UPDATE galleries SET lastReadPage = :page, lastReadAt = :timestamp WHERE gid = :gid")
     suspend fun updateReadingProgress(gid: Long, page: Int, timestamp: Long)
 
+    @Query("UPDATE galleries SET lastReadAt = 0 WHERE gid = :gid")
+    suspend fun clearReadingHistory(gid: Long)
+
     @Query("SELECT * FROM downloads ORDER BY updatedAt DESC")
     fun observeDownloads(): Flow<List<DownloadEntity>>
+
+    @Query("SELECT * FROM downloads ORDER BY updatedAt ASC")
+    suspend fun getDownloadsOldestFirst(): List<DownloadEntity>
 
     @Query("SELECT * FROM downloads WHERE gid = :gid LIMIT 1")
     fun observeDownload(gid: Long): Flow<DownloadEntity?>

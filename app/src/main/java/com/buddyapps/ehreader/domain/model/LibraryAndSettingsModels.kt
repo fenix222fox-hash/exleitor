@@ -43,5 +43,14 @@ data class AppSettings(
     val themeFlavor: ThemeFlavor = ThemeFlavor.DYNAMIC,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val imageQuality: ImageQuality = ImageQuality.STANDARD,
-    val readingMode: ReadingMode = ReadingMode.HORIZONTAL
+    val readingMode: ReadingMode = ReadingMode.HORIZONTAL,
+    val readerBrightness: Float = -1f,
+    val imageSaturation: Float = 1f,
+    val imageContrast: Float = 1f,
+    val autoScrollSeconds: Int = 0,
+    val lockRotation: Boolean = false,
+    val notifyDownloadComplete: Boolean = true,
+    val notifyDownloadFailure: Boolean = true,
+    val notifyUpdates: Boolean = false,
+    val interfaceLanguage: String = "system"
 )

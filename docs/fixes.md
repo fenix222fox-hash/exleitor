@@ -121,3 +121,18 @@ Ordem executada, com `assembleDebug` após cada item. A suite `./gradlew test` p
 - `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` e `ic_launcher_round.xml`: usam a nova arte no ícone adaptativo padrão e redondo.
 - `app/src/main/res/drawable/ic_launcher_background.xml`: fundo branco que acompanha a arte.
 - `app/build.gradle.kts`: versão 1.0.4, código 5.
+
+
+# Biblioteca, ajustes e login em tela cheia — 1.1.0
+
+- `ui/settings/SettingsScreen.kt`: abre o login em diálogo de tela inteira, com WebView expansível e botão de verificação fixo; acrescenta seleção de pasta, painel de armazenamento, limpeza de cache, backup/restauração JSON, idioma e controles avançados do leitor.
+- `ui/library/LibraryScreen.kt` e `LibraryViewModel.kt`: adicionam aba Histórico, filtros por texto/idioma, ordenação, visualização em grade/lista, ações de estado vazio e seleção múltipla para remover/compartilhar favoritos, histórico e downloads. Downloads concluídos abrem em modo offline.
+- `data/repository/LibraryRepository.kt`, `LibraryDao.kt` e `ReaderViewModel.kt`: calculam o espaço ocupado, removem downloads antigos, permitem abrir páginas locais sem iniciar requisições de rede e removem histórico selecionado.
+- `ui/reader/ReaderScreen.kt` e `ZoomablePage.kt`: aplicam brilho de janela temporário, filtros de contraste/saturação, rolagem automática e bloqueio de rotação; restauram brilho/orientação ao sair.
+- `data/network/AuthRepository.kt` e `PersistentCookieJar.kt`: informam prazo de sessão e permitem renovar/verificar a sessão.
+- `data/download/DownloadNotificationHelper.kt`: respeita opções de avisos para conclusão e falha.
+- `SettingsViewModel.kt`: mede/limpa armazenamento e cache, cria/restaura backup de favoritos, histórico e preferências.
+- `MainActivity.kt` e `res/values-en/strings.xml`: aplicam o idioma selecionado à Activity e incluem traduções inglesas para as telas principais.
+- `EhNavHost.kt` e `strings.xml`: conectam as ações de biblioteca, rótulos e navegação offline.
+- `app/build.gradle.kts`: versão 1.1.0, `versionCode = 6`.
+- `./gradlew testDebugUnitTest assembleDebug assembleRelease` passa; o APK release foi assinado e gerado em `app/build/outputs/apk/release/app-release.apk`.

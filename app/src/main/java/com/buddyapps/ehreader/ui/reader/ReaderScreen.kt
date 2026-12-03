@@ -39,6 +39,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -60,9 +66,26 @@ import com.buddyapps.ehreader.ui.common.displayMessage
 fun ReaderScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    offlineOnly: Boolean = false,
     viewModel: ReaderViewModel = hiltViewModel()
 ) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
+    val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
+    val hostView = LocalView.current
+    val activity = hostView.context as? Activity
+    DisposableEffect(appSettings.lockRotation, activity) {
+        val previous = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (appSettings.lockRotation) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_NOSENSOR
+        onDispose { if (activity != null) activity.requestedOrientation = previous }
+    }
+    DisposableEffect(appSettings.readerBrightness, activity) {
+        val window = activity?.window
+        val previousBrightness = window?.attributes?.screenBrightness ?: -1f
+        if (window != null) window.attributes = window.attributes.apply { screenBrightness = appSettings.readerBrightness }
+        onDispose {
+            if (window != null) window.attributes = window.attributes.apply { screenBrightness = previousBrightness }
+        }
+    }
     val pageCount = maxOf(ui.totalPages, ui.pages.size, 1)
     val pagerState = rememberPagerState(
         initialPage = (ui.currentPage - 1).coerceIn(0, pageCount - 1),
@@ -182,12 +205,23 @@ fun ReaderScreen(
                             pageNumber = index + 1,
                             pages = ui.pages,
                             onResolve = viewModel::resolveIfNeeded,
+                            saturation = appSettings.imageSaturation,
+                            contrast = appSettings.imageContrast,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
                 }
 
                 else -> {
+                    LaunchedEffect(appSettings.autoScrollSeconds, listState, ui.pages.size) {
+                        if (appSettings.autoScrollSeconds > 0) {
+                            while (true) {
+                                kotlinx.coroutines.delay(appSettings.autoScrollSeconds * 1000L)
+                                val next = listState.firstVisibleItemIndex + 1
+                                if (next < ui.pages.size) listState.animateScrollToItem(next)
+                            }
+                        }
+                    }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -202,6 +236,8 @@ fun ReaderScreen(
                                 pageNumber = page.pageNumber,
                                 pages = ui.pages,
                                 onResolve = viewModel::resolveIfNeeded,
+                                saturation = appSettings.imageSaturation,
+                                contrast = appSettings.imageContrast,
                                 onImageSize = { width, height ->
                                     if (width > 0 && height > 0) {
                                         aspectRatio = width.toFloat() / height.toFloat()
@@ -258,6 +294,8 @@ private fun ReaderPageSlot(
     pageNumber: Int,
     pages: List<GalleryPage>,
     onResolve: (GalleryPage) -> Unit,
+    saturation: Float,
+    contrast: Float,
     onImageSize: ((Int, Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -270,7 +308,7 @@ private fun ReaderPageSlot(
             )
         }
     } else {
-        ZoomablePage(page = page, modifier = modifier, onImageSize = onImageSize)
+        ZoomablePage(page = page, modifier = modifier, onImageSize = onImageSize, saturation = saturation, contrast = contrast)
         LaunchedEffect(page) { onResolve(page) }
     }
 }

@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -44,8 +45,33 @@ class SettingsRepository @Inject constructor(
 
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+    private val _savedSearches = MutableStateFlow(readSavedSearches())
+    val savedSearches: StateFlow<List<String>> = _savedSearches.asStateFlow()
+
+    fun saveSearch(query: String) {
+        val normalized = query.trim()
+        if (normalized.isBlank()) return
+        val updated = (listOf(normalized) + _savedSearches.value.filterNot { it.equals(normalized, true) }).take(10)
+        prefs.edit().putString(KEY_SAVED_SEARCHES, JSONArray(updated).toString()).apply()
+        _savedSearches.value = updated
+    }
+
+    fun removeSavedSearch(query: String) {
+        val updated = _savedSearches.value.filterNot { it == query }
+        prefs.edit().putString(KEY_SAVED_SEARCHES, JSONArray(updated).toString()).apply()
+        _savedSearches.value = updated
+    }
+
+    private fun readSavedSearches(): List<String> = runCatching {
+        val json = JSONArray(prefs.getString(KEY_SAVED_SEARCHES, "[]"))
+        List(json.length()) { json.getString(it) }
+    }.getOrDefault(emptyList())
+
     private val _customDownloadFolder = MutableStateFlow(prefs.getString(KEY_DOWNLOAD_TREE_URI, null))
     val customDownloadFolder: StateFlow<String?> = _customDownloadFolder.asStateFlow()
+
+    fun shouldNotifyDownloadComplete(): Boolean = prefs.getBoolean(KEY_NOTIFY_COMPLETE, true)
+    fun shouldNotifyDownloadFailure(): Boolean = prefs.getBoolean(KEY_NOTIFY_FAILURE, true)
 
     fun setCustomDownloadFolder(uri: String?) {
         prefs.edit().putString(KEY_DOWNLOAD_TREE_URI, uri).apply()
@@ -74,7 +100,16 @@ class SettingsRepository @Inject constructor(
             themeFlavor = flavor,
             themeMode = mode,
             imageQuality = quality,
-            readingMode = readingMode
+            readingMode = readingMode,
+            readerBrightness = prefs.getFloat(KEY_BRIGHTNESS, -1f),
+            imageSaturation = prefs.getFloat(KEY_SATURATION, 1f),
+            imageContrast = prefs.getFloat(KEY_CONTRAST, 1f),
+            autoScrollSeconds = prefs.getInt(KEY_AUTO_SCROLL, 0),
+            lockRotation = prefs.getBoolean(KEY_LOCK_ROTATION, false),
+            notifyDownloadComplete = prefs.getBoolean(KEY_NOTIFY_COMPLETE, true),
+            notifyDownloadFailure = prefs.getBoolean(KEY_NOTIFY_FAILURE, true),
+            notifyUpdates = prefs.getBoolean(KEY_NOTIFY_UPDATES, false),
+            interfaceLanguage = prefs.getString(KEY_INTERFACE_LANGUAGE, "system") ?: "system"
         )
     }
 
@@ -101,6 +136,29 @@ class SettingsRepository @Inject constructor(
     fun updateReadingMode(mode: ReadingMode) {
         prefs.edit().putString(KEY_READING_MODE, mode.name).apply()
         _settings.value = _settings.value.copy(readingMode = mode)
+    }
+
+
+    fun updateReaderBrightness(value: Float) = updateSetting(KEY_BRIGHTNESS, value.coerceIn(-1f, 1f)) { it.copy(readerBrightness = value.coerceIn(-1f, 1f)) }
+    fun updateImageSaturation(value: Float) = updateSetting(KEY_SATURATION, value.coerceIn(0f, 2f)) { it.copy(imageSaturation = value.coerceIn(0f, 2f)) }
+    fun updateImageContrast(value: Float) = updateSetting(KEY_CONTRAST, value.coerceIn(0.5f, 1.5f)) { it.copy(imageContrast = value.coerceIn(0.5f, 1.5f)) }
+    fun updateAutoScrollSeconds(value: Int) = updateSetting(KEY_AUTO_SCROLL, value.coerceIn(0, 60)) { it.copy(autoScrollSeconds = value.coerceIn(0, 60)) }
+    fun updateRotationLock(value: Boolean) = updateSetting(KEY_LOCK_ROTATION, value) { it.copy(lockRotation = value) }
+    fun updateNotifyComplete(value: Boolean) = updateSetting(KEY_NOTIFY_COMPLETE, value) { it.copy(notifyDownloadComplete = value) }
+    fun updateNotifyFailure(value: Boolean) = updateSetting(KEY_NOTIFY_FAILURE, value) { it.copy(notifyDownloadFailure = value) }
+    fun updateNotifyUpdates(value: Boolean) = updateSetting(KEY_NOTIFY_UPDATES, value) { it.copy(notifyUpdates = value) }
+    fun updateInterfaceLanguage(value: String) = updateSetting(KEY_INTERFACE_LANGUAGE, value) { it.copy(interfaceLanguage = value) }
+
+    private fun <T> updateSetting(key: String, value: T, update: (AppSettings) -> AppSettings) {
+        val editor = prefs.edit()
+        when (value) {
+            is Float -> editor.putFloat(key, value)
+            is Int -> editor.putInt(key, value)
+            is Boolean -> editor.putBoolean(key, value)
+            is String -> editor.putString(key, value)
+        }
+        editor.apply()
+        _settings.value = update(_settings.value)
     }
 
     fun getEncryptedPrefs(): SharedPreferences = securePrefs
@@ -135,6 +193,16 @@ class SettingsRepository @Inject constructor(
         private const val KEY_IMAGE_QUALITY = "image_quality"
         private const val KEY_READING_MODE = "reading_mode"
         private const val KEY_DOWNLOAD_TREE_URI = "download_tree_uri"
+        private const val KEY_BRIGHTNESS = "reader_brightness"
+        private const val KEY_SATURATION = "reader_saturation"
+        private const val KEY_CONTRAST = "reader_contrast"
+        private const val KEY_AUTO_SCROLL = "reader_auto_scroll_seconds"
+        private const val KEY_LOCK_ROTATION = "reader_lock_rotation"
+        private const val KEY_NOTIFY_COMPLETE = "notify_download_complete"
+        private const val KEY_NOTIFY_FAILURE = "notify_download_failure"
+        private const val KEY_NOTIFY_UPDATES = "notify_updates"
+        private const val KEY_INTERFACE_LANGUAGE = "interface_language"
+        private const val KEY_SAVED_SEARCHES = "saved_searches"
         private const val KEY_USERNAME = "eh_username"
         private const val KEY_PASSWORD = "eh_password"
     }

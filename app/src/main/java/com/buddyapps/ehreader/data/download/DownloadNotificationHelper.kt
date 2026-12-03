@@ -8,13 +8,15 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.ForegroundInfo
 import com.buddyapps.ehreader.R
+import com.buddyapps.ehreader.data.settings.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class DownloadNotificationHelper @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val settingsRepository: SettingsRepository
 ) {
     private val notificationManager: NotificationManager? =
         context.getSystemService(NotificationManager::class.java)
@@ -66,6 +68,8 @@ class DownloadNotificationHelper @Inject constructor(
     }
 
     fun notifyCompletion(gid: Long, title: String, success: Boolean) {
+        if (success && !settingsRepository.shouldNotifyDownloadComplete()) return
+        if (!success && !settingsRepository.shouldNotifyDownloadFailure()) return
         ensureChannel()
         val text = if (success) {
             context.getString(R.string.download_complete_notif)

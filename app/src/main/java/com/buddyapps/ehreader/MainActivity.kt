@@ -1,6 +1,9 @@
 package com.buddyapps.ehreader
 
 import android.os.Bundle
+import android.content.Context
+import android.content.res.Configuration
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,6 +17,17 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        val language = newBase.getSharedPreferences("eh_reader_settings", Context.MODE_PRIVATE)
+            .getString("interface_language", "system") ?: "system"
+        val localized = if (language == "system") newBase else {
+            val config = Configuration(newBase.resources.configuration)
+            config.setLocale(Locale.forLanguageTag(language))
+            newBase.createConfigurationContext(config)
+        }
+        super.attachBaseContext(localized)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

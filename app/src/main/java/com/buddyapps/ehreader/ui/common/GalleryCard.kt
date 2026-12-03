@@ -216,6 +216,11 @@ fun GalleryTile(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Star, contentDescription = stringResource(R.string.cd_rating), tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(14.dp))
+                Text(String.format(Locale.getDefault(), "%.2f", summary.rating), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 3.dp))
+                Text(summary.postedAt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
+            }
         }
     }
 }

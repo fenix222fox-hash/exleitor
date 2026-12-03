@@ -64,7 +64,12 @@ data class SearchFilter(
     val categories: Set<EhCategory> = emptySet(),
     val minRating: Int = 0,
     val translatedOnly: Boolean = false,
-    val language: String? = null
+    val language: String? = null,
+    val minPages: Int? = null,
+    val maxPages: Int? = null,
+    val excludedTags: Set<String> = emptySet(),
+    val publishedFrom: String? = null,
+    val publishedTo: String? = null
 ) {
     fun effectiveQuery(): String {
         val terms = mutableListOf(query.trim())
@@ -74,6 +79,7 @@ data class SearchFilter(
         if (translatedOnly && terms.none { it.contains("language:translated", ignoreCase = true) }) {
             terms += "language:translated"
         }
+        excludedTags.map(String::trim).filter(String::isNotBlank).forEach { terms += "-${it.replace(' ', '_')}" }
         return terms.filter { it.isNotBlank() }.joinToString(" ")
     }
 }
@@ -89,6 +95,7 @@ data class GallerySummary(
     val pageCount: Int,
     val postedAt: String,
     val tagsPreview: List<String> = emptyList(),
+    val language: String = "",
     val sourceSite: SourceSite = SourceSite.E_HENTAI
 )
 
@@ -129,6 +136,7 @@ data class GalleryDetail(
         pageCount = pageCount,
         postedAt = postedAt,
         tagsPreview = tags.take(6).map { it.fullTag },
+        language = language,
         sourceSite = sourceSite
     )
 }

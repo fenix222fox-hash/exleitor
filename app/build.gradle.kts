@@ -24,8 +24,8 @@ android {
         applicationId = "com.buddyapps.ehreader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 7
+        versionName = "1.1.1"
     }
 
     signingConfigs {

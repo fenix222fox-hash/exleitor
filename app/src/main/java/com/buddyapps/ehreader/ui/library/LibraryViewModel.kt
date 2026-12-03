@@ -21,6 +21,7 @@ data class FavoriteEntry(
 
 data class LibraryUiState(
     val favorites: List<FavoriteEntry> = emptyList(),
+    val history: List<FavoriteEntry> = emptyList(),
     val downloads: List<DownloadedGallery> = emptyList()
 )
 
@@ -40,6 +41,7 @@ class LibraryViewModel @Inject constructor(
             favorites = favorites.map { gallery ->
                 FavoriteEntry(gallery, progressByGid[gallery.gid] ?: 1)
             },
+            history = history.map { (gallery, page) -> FavoriteEntry(gallery, page) },
             downloads = downloads
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
@@ -54,5 +56,15 @@ class LibraryViewModel @Inject constructor(
 
     fun deleteDownload(gid: Long) {
         viewModelScope.launch { downloadManager.cancelAndDelete(gid) }
+    }
+
+    fun deleteSelected(tab: Int, ids: Set<Long>) {
+        viewModelScope.launch {
+            when (tab) {
+                0 -> ids.forEach { library.removeFavorite(it) }
+                1 -> ids.forEach { library.removeFromHistory(it) }
+                else -> ids.forEach { downloadManager.cancelAndDelete(it) }
+            }
+        }
     }
 }

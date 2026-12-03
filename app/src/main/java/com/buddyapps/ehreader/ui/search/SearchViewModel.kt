@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.buddyapps.ehreader.domain.model.EhCategory
 import com.buddyapps.ehreader.domain.model.GallerySummary
 import com.buddyapps.ehreader.domain.model.SearchFilter
+import com.buddyapps.ehreader.domain.model.PublishedDateFilter
 import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceException
 import com.buddyapps.ehreader.domain.model.UiState
+import com.buddyapps.ehreader.data.settings.SettingsRepository
 import com.buddyapps.ehreader.domain.source.HentaiSource
 import com.buddyapps.ehreader.ui.common.RateLimitController
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,7 +23,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-    private val source: HentaiSource
+    private val source: HentaiSource,
+    private val settings: SettingsRepository
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
@@ -36,6 +39,18 @@ class SearchViewModel @Inject constructor(
     private val _language = MutableStateFlow<String?>(null)
     val language: StateFlow<String?> = _language.asStateFlow()
 
+    private val _minPages = MutableStateFlow("")
+    val minPages: StateFlow<String> = _minPages.asStateFlow()
+    private val _maxPages = MutableStateFlow("")
+    val maxPages: StateFlow<String> = _maxPages.asStateFlow()
+    private val _excludedTags = MutableStateFlow("")
+    val excludedTags: StateFlow<String> = _excludedTags.asStateFlow()
+    private val _publishedFrom = MutableStateFlow("")
+    val publishedFrom: StateFlow<String> = _publishedFrom.asStateFlow()
+    private val _publishedTo = MutableStateFlow("")
+    val publishedTo: StateFlow<String> = _publishedTo.asStateFlow()
+    val savedSearches = settings.savedSearches
+
     private val _state = MutableStateFlow<UiState<List<GallerySummary>>>(UiState.Loading)
     val state: StateFlow<UiState<List<GallerySummary>>> = _state.asStateFlow()
 
@@ -49,6 +64,8 @@ class SearchViewModel @Inject constructor(
     val loadMoreError: StateFlow<SourceError?> = _loadMoreError.asStateFlow()
 
     private var cursor: String? = null
+
+    private companion object { const val MAX_DATE_FILTER_PAGES = 10 }
     private var loadJob: Job? = null
 
     private val rateLimit = RateLimitController(
@@ -86,6 +103,22 @@ class SearchViewModel @Inject constructor(
         load(refresh = true)
     }
 
+    fun setPublishedPeriod(from: String, to: String) {
+        _publishedFrom.value = from.filter { it.isDigit() || it == '-' }.take(10)
+        _publishedTo.value = to.filter { it.isDigit() || it == '-' }.take(10)
+    }
+
+    fun setAdvancedFilters(min: String, max: String, excluded: String) {
+        _minPages.value = min.filter(Char::isDigit).take(5)
+        _maxPages.value = max.filter(Char::isDigit).take(5)
+        _excludedTags.value = excluded
+    }
+
+    fun applyAdvancedFilters() = load(refresh = true)
+    fun saveCurrentSearch() = settings.saveSearch(_query.value)
+    fun applySavedSearch(value: String) { _query.value = value; load(refresh = true) }
+    fun removeSavedSearch(value: String) = settings.removeSavedSearch(value)
+
     fun submit() = load(refresh = true)
 
     fun retry() = load(refresh = true)
@@ -99,8 +132,22 @@ class SearchViewModel @Inject constructor(
         query = _query.value,
         categories = _categories.value,
         translatedOnly = _translatedOnly.value,
-        language = _language.value
+        language = _language.value,
+        minPages = _minPages.value.toIntOrNull(),
+        maxPages = _maxPages.value.toIntOrNull(),
+        excludedTags = _excludedTags.value.split(',').map(String::trim).filter(String::isNotBlank).toSet(),
+        publishedFrom = _publishedFrom.value.takeIf { PublishedDateFilter.isValidBound(it) },
+        publishedTo = _publishedTo.value.takeIf { PublishedDateFilter.isValidBound(it) }
     )
+
+    private fun filterByPublishedPeriod(items: List<GallerySummary>, filter: SearchFilter): List<GallerySummary> {
+        if (!filter.hasPublishedPeriod()) return items
+        return items.filter { gallery ->
+            PublishedDateFilter.matches(gallery.postedAt, filter.publishedFrom, filter.publishedTo)
+        }
+    }
+
+    private fun SearchFilter.hasPublishedPeriod(): Boolean = publishedFrom != null || publishedTo != null
 
     private fun setCountdown(seconds: Int?) {
         val current = _state.value
@@ -124,7 +171,16 @@ class SearchViewModel @Inject constructor(
             }
 
             try {
-                val result = source.search(currentFilter(), cursor)
+                val filter = currentFilter()
+                var result = source.search(filter, cursor)
+                var filtered = filterByPublishedPeriod(result.items, filter)
+                var pagesScanned = 1
+                while (filter.hasPublishedPeriod() && filtered.isEmpty() && result.hasMore && !result.nextCursor.isNullOrBlank() && pagesScanned < MAX_DATE_FILTER_PAGES) {
+                    cursor = result.nextCursor
+                    result = source.search(filter, cursor)
+                    filtered = filterByPublishedPeriod(result.items, filter)
+                    pagesScanned++
+                }
                 cursor = result.nextCursor
                 _endReached.value = !result.hasMore || result.nextCursor.isNullOrBlank()
                 val existing = if (refresh) {
@@ -132,8 +188,8 @@ class SearchViewModel @Inject constructor(
                 } else {
                     (_state.value as? UiState.Success<List<GallerySummary>>)?.data.orEmpty()
                 }
-                val items = (existing + result.items).distinctBy { it.gid }
-                _state.value = if (items.isEmpty()) UiState.Empty else UiState.Success(items)
+                val items = (existing + filtered).distinctBy { it.gid }
+                _state.value = if (items.isEmpty() && !filter.hasPublishedPeriod()) UiState.Empty else UiState.Success(items)
             } catch (e: SourceException) {
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) {
                     _state.value = UiState.Error(

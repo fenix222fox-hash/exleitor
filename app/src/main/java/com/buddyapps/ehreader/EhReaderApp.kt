@@ -6,6 +6,8 @@ import androidx.work.Configuration
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.buddyapps.ehreader.data.repository.LibraryRepository
+import com.buddyapps.ehreader.data.settings.SettingsRepository
+import com.buddyapps.ehreader.data.notification.NewGalleryNotificationScheduler
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,12 +28,16 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
     @Inject
     lateinit var libraryRepository: LibraryRepository
 
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
         // Reescreve a existência dos downloads já salvos após a mudança de diretório.
         appScope.launch { runCatching { libraryRepository.migrateLegacyDownloadFiles() } }
+        NewGalleryNotificationScheduler.update(this, settingsRepository.settings.value.notifyUpdates)
     }
 
     override val workManagerConfiguration: Configuration
