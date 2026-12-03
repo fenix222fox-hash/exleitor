@@ -112,7 +112,7 @@ fun EhReaderRoot(
                         },
                         icon = {
                             Icon(
-                                imageVector = Icons.Filled.TrendingUp,
+                                imageVector = Icons.AutoMirrored.Filled.TrendingUp,
                                 contentDescription = null
                             )
                         },
