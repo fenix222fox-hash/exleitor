@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -29,13 +30,19 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.GalleryPage
 import com.buddyapps.ehreader.domain.model.ReadingMode
@@ -57,9 +64,29 @@ fun ReaderScreen(
         initialPage = (ui.currentPage - 1).coerceIn(0, pageCount - 1),
         pageCount = { pageCount }
     )
+    val listState = rememberLazyListState()
+    var didRestoreScroll by remember { mutableStateOf(false) }
 
     LaunchedEffect(pagerState.currentPage) {
         if (ui.pages.isNotEmpty()) viewModel.onPageChanged(pagerState.currentPage + 1)
+    }
+
+    // Modo contínuo: restaura a última página lida e salva o progresso ao rolar.
+    LaunchedEffect(ui.readingMode) {
+        didRestoreScroll = false
+    }
+    LaunchedEffect(ui.readingMode, ui.pages.size) {
+        if (ui.readingMode == ReadingMode.VERTICAL && !didRestoreScroll && ui.pages.isNotEmpty()) {
+            val target = (ui.currentPage - 1).coerceIn(0, ui.pages.size - 1)
+            listState.scrollToItem(target)
+            didRestoreScroll = true
+        }
+    }
+    LaunchedEffect(ui.readingMode) {
+        if (ui.readingMode != ReadingMode.VERTICAL) return@LaunchedEffect
+        snapshotFlow { listState.firstVisibleItemIndex + 1 }
+            .distinctUntilChanged()
+            .collect { page -> viewModel.onPageChanged(page) }
     }
 
     Scaffold(
@@ -138,16 +165,25 @@ fun ReaderScreen(
 
                 else -> {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(ui.pages, key = { it.pageNumber }) { page ->
+                            var aspectRatio by remember(page.pageNumber) {
+                                mutableFloatStateOf(0.7f)
+                            }
                             ReaderPageSlot(
                                 pageNumber = page.pageNumber,
                                 pages = ui.pages,
                                 onResolve = viewModel::resolveIfNeeded,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(0.7f)
+                                onImageSize = { width, height ->
+                                    if (width > 0 && height > 0) {
+                                        aspectRatio = width.toFloat() / height.toFloat()
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().aspectRatio(aspectRatio)
                             )
                         }
                     }
@@ -170,6 +206,7 @@ private fun ReaderPageSlot(
     pageNumber: Int,
     pages: List<GalleryPage>,
     onResolve: (GalleryPage) -> Unit,
+    onImageSize: ((Int, Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val page = remember(pageNumber, pages) { pages.firstOrNull { it.pageNumber == pageNumber } }
@@ -181,7 +218,7 @@ private fun ReaderPageSlot(
             )
         }
     } else {
-        ZoomablePage(page = page, modifier = modifier)
+        ZoomablePage(page = page, modifier = modifier, onImageSize = onImageSize)
         LaunchedEffect(page) { onResolve(page) }
     }
 }

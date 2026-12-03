@@ -30,7 +30,8 @@ import kotlin.math.hypot
 @Composable
 fun ZoomablePage(
     page: GalleryPage,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onImageSize: ((width: Int, height: Int) -> Unit)? = null
 ) {
     var scale by remember(page.pageNumber) { mutableFloatStateOf(1f) }
     var offset by remember(page.pageNumber) { mutableStateOf(Offset.Zero) }
@@ -130,7 +131,13 @@ fun ZoomablePage(
             model = imageUrl,
             contentDescription = stringResource(R.string.cd_reader_page, page.pageNumber),
             contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            onSuccess = { state ->
+                val drawable = state.result.drawable
+                if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+                    onImageSize?.invoke(drawable.intrinsicWidth, drawable.intrinsicHeight)
+                }
+            }
         )
     }
 }
