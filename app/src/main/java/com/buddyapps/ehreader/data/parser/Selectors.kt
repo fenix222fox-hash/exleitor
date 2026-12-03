@@ -13,7 +13,8 @@ object Selectors {
     const val LIST_CATEGORY = ".cn, .cs"
     const val LIST_THUMB_IMG = ".glthumb img, .gl2c img, .gl3t img, img"
     const val LIST_UPLOADER = ".gl4c a, .gl5c a, .gl3e a"
-    const val LIST_META_CONTAINER = ".gl5c, .gl3e, .gl5t"
+    const val LIST_META_CONTAINER =
+        ".gl5c, .gl3e, .gl5t, .gl4c"
     const val LIST_RATING_STAR = ".ir"
     const val LIST_TAG_PREVIEW = ".gt, .gtl"
     const val LIST_POSTED_TIME = "div[id^='posted_']"
