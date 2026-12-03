@@ -48,6 +48,10 @@ object Selectors {
     const val READER_ORIGINAL_LINK = "#i6 a[href*='fullimg'], #i7 a[href*='fullimg']"
     const val READER_LOADFAIL_LINK = "#loadfail[onclick]"
 
+    // Sessão logada (cabeçalho do E-Hentai/ExHentai)
+    const val ACCOUNT_NAME_LINK =
+        "#user a[href*='act=UserCP'], #user a[href*='showuser'], a[href*='act=UserCP']"
+
     // Expressões regulares auxiliares
     val GALLERY_URL_REGEX = Regex("""/g/(\d+)/([0-9a-fA-F]+)""")
     val PAGE_URL_REGEX = Regex("""/s/([0-9a-fA-F]+)/(\d+)-(\d+)""")

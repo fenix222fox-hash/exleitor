@@ -1,6 +1,7 @@
 package com.buddyapps.ehreader.data.repository
 
 import android.content.Context
+import android.os.Environment
 import com.buddyapps.ehreader.data.local.DownloadEntity
 import com.buddyapps.ehreader.data.local.DownloadedPageEntity
 import com.buddyapps.ehreader.data.local.GalleryEntity
@@ -110,18 +111,65 @@ class LibraryRepository @Inject constructor(
     suspend fun deleteDownload(gid: Long) = withContext(Dispatchers.IO) {
         dao.deleteDownloadedPages(gid)
         dao.deleteDownload(gid)
-        val dir = File(context.filesDir, "downloads/$gid")
-        if (dir.exists()) {
-            dir.deleteRecursively()
+        File(downloadsRoot(), gid.toString()).deleteRecursively()
+        // Remove também o diretório legado, usado pelas versões anteriores.
+        File(File(context.filesDir, "downloads"), gid.toString()).deleteRecursively()
+    }
+
+    /**
+     * Diretório de downloads do app. Não precisa de READ/WRITE_EXTERNAL_STORAGE:
+     * getExternalFilesDir() aponta para um diretório privado do app no armazenamento
+     * externo. Se o armazenamento externo não estiver montado, usamos filesDir.
+     */
+    private fun downloadsRoot(): File {
+        val external = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
+        val base = if (external != null && (external.exists() || external.mkdirs()) && external.canWrite()) {
+            external
+        } else {
+            context.filesDir
         }
+        return File(base, "downloads")
     }
 
     fun getGalleryDownloadDir(gid: Long): File {
-        val dir = File(context.filesDir, "downloads/$gid")
-        if (!dir.exists()) {
-            dir.mkdirs()
+        val dir = File(downloadsRoot(), gid.toString())
+        if (!dir.exists() && !dir.mkdirs() && !dir.exists()) {
+            throw IllegalStateException("Não foi possível criar o diretório de download da galeria $gid")
         }
         return dir
+    }
+
+    /**
+     * Reescreve a existência dos arquivos já baixados após a mudança para
+     * getExternalFilesDir(PICTURES): Copia/move o arquivo legado para o novo
+     * diretório e atualiza o localPath gravado no Room.
+     */
+    suspend fun migrateLegacyDownloadFiles() = withContext(Dispatchers.IO) {
+        val legacyRoot = File(context.filesDir, "downloads")
+        val newRoot = downloadsRoot()
+        for (page in dao.getAllDownloadedPages()) {
+            val current = File(page.localPath)
+            if (current.exists() && current.length() > 0L) continue
+
+            val fileName = current.name
+            if (fileName.isBlank()) continue
+            val legacy = File(File(legacyRoot, page.gid.toString()), fileName)
+            if (!legacy.exists() || legacy.length() <= 0L) continue
+
+            val targetDir = File(newRoot, page.gid.toString())
+            if (!targetDir.exists() && !targetDir.mkdirs() && !targetDir.exists()) continue
+            val target = File(targetDir, fileName)
+            if (!target.exists()) {
+                if (!legacy.renameTo(target)) {
+                    legacy.copyTo(target, overwrite = true)
+                }
+            }
+            if (legacy.exists()) legacy.delete()
+            dao.updatePageLocalPath(page.gid, page.pageNumber, target.absolutePath)
+        }
+        legacyRoot.listFiles()
+            ?.filter { it.isDirectory && it.listFiles().isNullOrEmpty() }
+            ?.forEach { it.delete() }
     }
 
     private fun GalleryEntity.toSummary(): GallerySummary = GallerySummary(

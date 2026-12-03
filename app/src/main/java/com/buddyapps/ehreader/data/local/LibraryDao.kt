@@ -60,6 +60,12 @@ interface LibraryDao {
     @Query("SELECT * FROM downloaded_pages WHERE gid = :gid AND pageNumber = :pageNumber LIMIT 1")
     suspend fun getDownloadedPage(gid: Long, pageNumber: Int): DownloadedPageEntity?
 
+    @Query("SELECT * FROM downloaded_pages")
+    suspend fun getAllDownloadedPages(): List<DownloadedPageEntity>
+
+    @Query("UPDATE downloaded_pages SET localPath = :localPath WHERE gid = :gid AND pageNumber = :pageNumber")
+    suspend fun updatePageLocalPath(gid: Long, pageNumber: Int, localPath: String)
+
     @Query("DELETE FROM downloaded_pages WHERE gid = :gid")
     suspend fun deleteDownloadedPages(gid: Long)
 }

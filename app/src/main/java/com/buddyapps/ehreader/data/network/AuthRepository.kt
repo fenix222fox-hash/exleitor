@@ -1,9 +1,14 @@
 package com.buddyapps.ehreader.data.network
 
+import android.content.Context
+import com.buddyapps.ehreader.R
+import com.buddyapps.ehreader.data.parser.EHentaiParser
 import com.buddyapps.ehreader.data.settings.SettingsRepository
 import com.buddyapps.ehreader.domain.model.LoginStatus
 import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceException
+import com.buddyapps.ehreader.domain.model.SourceSite
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,9 +23,11 @@ sealed interface LoginResult {
 
 @Singleton
 class AuthRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val cookieJar: PersistentCookieJar,
     private val requestCoordinator: RequestCoordinator,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val parser: EHentaiParser
 ) {
     private val _loginStatus = MutableStateFlow(buildCurrentStatus())
     val loginStatus: StateFlow<LoginStatus> = _loginStatus.asStateFlow()
@@ -34,27 +41,32 @@ class AuthRepository @Inject constructor(
         if (cleanUser.isBlank() || password.isBlank()) {
             return LoginResult.Failure(
                 SourceError.AuthRequired,
-                "Usuário e senha são obrigatórios"
+                context.getString(R.string.settings_error_blank)
             )
         }
 
         settingsRepository.saveCredentials(cleanUser, password)
         cookieJar.clearAuthCookies()
 
-        val formBody = FormBody.Builder()
-            .add("CookieDate", "1")
-            .add("b", "d")
-            .add("bt", "1-1")
-            .add("UserName", cleanUser)
-            .add("PassWord", password)
-            .add("ipb_login_submit", "Login!")
-            .build()
-
         return try {
+            // 1) Abre o formulário para receber os cookies de sessão do fórum.
+            requestCoordinator.getHtml(url = LOGIN_PAGE_URL, referer = FORUMS_HOME_URL)
+
+            // 2) POST real na página de login, com Referer e Origin do fórum.
+            val formBody = FormBody.Builder()
+                .add("CookieDate", "1")
+                .add("b", "d")
+                .add("bt", "1-1")
+                .add("UserName", cleanUser)
+                .add("PassWord", password)
+                .add("ipb_login_submit", "Login!")
+                .build()
+
             val response = requestCoordinator.postForm(
-                url = LOGIN_URL,
+                url = LOGIN_SUBMIT_URL,
                 body = formBody,
-                referer = LOGIN_REFERER
+                referer = LOGIN_PAGE_URL,
+                origin = FORUMS_ORIGIN
             )
 
             val lowerBody = response.body.lowercase()
@@ -66,7 +78,7 @@ class AuthRepository @Inject constructor(
                 _loginStatus.value = buildCurrentStatus()
                 return LoginResult.Failure(
                     SourceError.AuthRequired,
-                    "Usuário ou senha inválidos"
+                    context.getString(R.string.login_error_invalid)
                 )
             }
 
@@ -74,19 +86,38 @@ class AuthRepository @Inject constructor(
                 _loginStatus.value = buildCurrentStatus()
                 return LoginResult.Failure(
                     SourceError.AuthRequired,
-                    "Cookies de sessão não recebidos (ipb_member_id/ipb_pass_hash)"
+                    context.getString(R.string.login_error_no_cookies)
                 )
             }
 
-            // Probe ExHentai to acquire/validate igneous cookie
+            // 3) Verifica a sessão no E-Hentai lendo o nome da conta no cabeçalho.
+            val home = requestCoordinator.getHtml(url = E_HENTAI_URL, referer = FORUMS_HOME_URL)
+            parser.checkForErrorPage(home.body, SourceSite.E_HENTAI)
+            val accountName = parser.parseAccountName(home.body)
+            if (accountName.isNullOrBlank()) {
+                cookieJar.clearAuthCookies()
+                _loginStatus.value = buildCurrentStatus()
+                return LoginResult.Failure(
+                    SourceError.AuthRequired,
+                    context.getString(R.string.login_error_session)
+                )
+            }
+
+            // 4) ExHentai usa outro domínio: visitar o site obtém o cookie igneous.
+            //    Falha aqui não invalida a sessão já confirmada no E-Hentai.
+            var hasExHentaiAccess = false
             runCatching {
-                requestCoordinator.getHtml(
-                    url = EXHENTAI_URL,
-                    referer = E_HENTAI_URL
-                )
+                val ex = requestCoordinator.getHtml(url = EXHENTAI_URL, referer = E_HENTAI_URL)
+                parser.checkForErrorPage(ex.body, SourceSite.EX_HENTAI)
+                hasExHentaiAccess = cookieJar.hasExHentaiCookie() && ex.body.isNotBlank()
             }
 
-            val updated = buildCurrentStatus()
+            val updated = LoginStatus(
+                isLoggedIn = true,
+                memberId = cookieJar.getMemberId(),
+                hasExHentaiAccess = hasExHentaiAccess,
+                username = accountName
+            )
             _loginStatus.value = updated
             LoginResult.Success(updated)
         } catch (e: SourceException) {
@@ -112,8 +143,10 @@ class AuthRepository @Inject constructor(
     }
 
     companion object {
-        private const val LOGIN_URL = "https://forums.e-hentai.org/index.php?act=Login&CODE=01"
-        private const val LOGIN_REFERER = "https://forums.e-hentai.org/index.php?act=Login&CODE=00"
+        private const val FORUMS_HOME_URL = "https://forums.e-hentai.org/"
+        private const val LOGIN_PAGE_URL = "https://forums.e-hentai.org/index.php?act=Login&CODE=00"
+        private const val LOGIN_SUBMIT_URL = "https://forums.e-hentai.org/index.php?act=Login&CODE=01"
+        private const val FORUMS_ORIGIN = "https://forums.e-hentai.org"
         private const val E_HENTAI_URL = "https://e-hentai.org/"
         private const val EXHENTAI_URL = "https://exhentai.org/"
     }

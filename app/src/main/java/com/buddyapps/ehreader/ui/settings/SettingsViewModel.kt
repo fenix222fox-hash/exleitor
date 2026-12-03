@@ -40,6 +40,9 @@ class SettingsViewModel @Inject constructor(
     private val _message = MutableStateFlow<Int?>(null)
     val message: StateFlow<Int?> = _message.asStateFlow()
 
+    private val _loginError = MutableStateFlow<String?>(null)
+    val loginError: StateFlow<String?> = _loginError.asStateFlow()
+
     private val _isLoggingIn = MutableStateFlow(false)
     val isLoggingIn: StateFlow<Boolean> = _isLoggingIn.asStateFlow()
 
@@ -49,11 +52,13 @@ class SettingsViewModel @Inject constructor(
 
     fun onUsernameChange(value: String) {
         _username.value = value
+        _loginError.value = null
         consumeMessage()
     }
 
     fun onPasswordChange(value: String) {
         _password.value = value
+        _loginError.value = null
         consumeMessage()
     }
 
@@ -63,6 +68,7 @@ class SettingsViewModel @Inject constructor(
             return
         }
         _isLoggingIn.value = true
+        _loginError.value = null
         viewModelScope.launch {
             when (val result = authRepository.login(_username.value, _password.value)) {
                 is LoginResult.Success -> {
@@ -71,6 +77,7 @@ class SettingsViewModel @Inject constructor(
                 }
 
                 is LoginResult.Failure -> {
+                    _loginError.value = result.message
                     _message.value = when (result.error) {
                         SourceError.AuthRequired -> R.string.error_auth_required
                         is SourceError.RateLimited -> R.string.error_rate_limited
@@ -89,6 +96,7 @@ class SettingsViewModel @Inject constructor(
     fun logout() {
         authRepository.logout()
         _password.value = ""
+        _loginError.value = null
         _message.value = R.string.settings_logout_done
     }
 

@@ -54,6 +54,12 @@ class EHentaiParser {
         }
     }
 
+    /** Nome da conta no cabeçalho; nulo quando a sessão não está autenticada. */
+    fun parseAccountName(html: String): String? {
+        val element = Jsoup.parse(html).selectFirst(Selectors.ACCOUNT_NAME_LINK) ?: return null
+        return element.text().trim().takeIf { it.isNotBlank() }
+    }
+
     fun parseGalleryList(html: String, sourceSite: SourceSite): PagedGalleryResult {
         checkForErrorPage(html, sourceSite)
         val doc = Jsoup.parse(html, sourceSite.baseUrl)

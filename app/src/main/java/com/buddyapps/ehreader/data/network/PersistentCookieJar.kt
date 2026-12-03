@@ -167,12 +167,16 @@ class PersistentCookieJar @Inject constructor(
         val raw = settingsRepository.getEncryptedPrefs().getString(KEY_COOKIES_JSON, null) ?: return
         val stored = runCatching { json.decodeFromString<List<StoredCookie>>(raw) }.getOrNull() ?: return
         val now = System.currentTimeMillis()
+        var changed = false
         for (item in stored) {
             if (item.expiresAt >= now) {
                 val cookie = item.toOkHttpCookie()
                 cookiesByKey[cookieKey(cookie)] = cookie
+            } else {
+                changed = true
             }
         }
+        if (changed) persistToPrefs()
     }
 
     private fun persistToPrefs() {

@@ -53,16 +53,21 @@ class RequestCoordinator @Inject constructor(
     suspend fun postForm(
         url: String,
         body: RequestBody,
-        referer: String? = null
+        referer: String? = null,
+        origin: String? = null
     ): HttpResponseData = executeWithBackoff {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", REALISTIC_USER_AGENT)
             .header("Accept", ACCEPT_HTML)
             .header("Accept-Language", "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7")
+            .header("Upgrade-Insecure-Requests", "1")
             .apply {
                 if (!referer.isNullOrBlank()) {
                     header("Referer", referer)
+                }
+                if (!origin.isNullOrBlank()) {
+                    header("Origin", origin)
                 }
             }
             .post(body)

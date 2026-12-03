@@ -1,7 +1,10 @@
 package com.buddyapps.ehreader.di
 
 import android.content.Context
+import android.os.Environment
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.buddyapps.ehreader.data.local.AppDatabase
 import com.buddyapps.ehreader.data.local.LibraryDao
 import com.buddyapps.ehreader.data.network.PersistentCookieJar
@@ -16,6 +19,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
@@ -63,11 +67,29 @@ object NetworkAndDatabaseModule {
     fun provideAppDatabase(
         @ApplicationContext context: Context
     ): AppDatabase {
+        // v1 guardava os arquivos em filesDir/downloads; v2 usa
+        // getExternalFilesDir(PICTURES)/downloads. A migração reescreve os
+        // localPath gravados; LibraryRepository migra os arquivos em si.
+        val oldPrefix = File(context.filesDir, "downloads").absolutePath + File.separator
+        val picturesDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
+            ?: context.filesDir
+        val newPrefix = File(picturesDir, "downloads").absolutePath + File.separator
+        val migrateDownloadsToPictures = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val old = oldPrefix.replace("'", "''")
+                val new = newPrefix.replace("'", "''")
+                db.execSQL(
+                    "UPDATE downloaded_pages SET localPath = " +
+                        "replace(localPath, '$old', '$new') " +
+                        "WHERE localPath LIKE '$old%'"
+                )
+            }
+        }
         return Room.databaseBuilder(
             context,
             AppDatabase::class.java,
             "eh_reader.db"
-        ).build()
+        ).addMigrations(migrateDownloadsToPictures).build()
     }
 
     @Provides

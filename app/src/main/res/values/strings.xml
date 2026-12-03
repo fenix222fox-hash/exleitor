@@ -74,6 +74,11 @@
     <string name="settings_logout">Sair</string>
     <string name="settings_login_state_yes">Sessão ativa</string>
     <string name="settings_login_state_no">Sem sessão ativa</string>
+    <string name="settings_exhentai_access_yes">Acesso ao ExHentai: disponível</string>
+    <string name="settings_exhentai_access_no">Acesso ao ExHentai: indisponível</string>
+    <string name="login_error_invalid">Usuário ou senha inválidos.</string>
+    <string name="login_error_no_cookies">O servidor não enviou os cookies de sessão. Tente novamente.</string>
+    <string name="login_error_session">Não foi possível confirmar a sessão no E-Hentai. Verifique sua conta e tente novamente.</string>
     <string name="settings_logged_as">Conectado como %1$s</string>
     <string name="settings_login_success">Login realizado com sucesso</string>
     <string name="settings_logout_done">Sessão encerrada</string>

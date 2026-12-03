@@ -9,7 +9,7 @@ import androidx.room.RoomDatabase
         DownloadEntity::class,
         DownloadedPageEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
