@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
@@ -45,8 +46,12 @@ fun Modifier.placeholderShimmer(
 }
 
 private fun DrawScope.drawPlaceholder(shape: Shape, color: Color) {
-    drawPath(
-        path = shape.createPath(size = Size(size.width, size.height)),
+    drawOutline(
+        outline = shape.createOutline(
+            size = Size(size.width, size.height),
+            layoutDirection = LayoutDirection.Ltr,
+            density = this
+        ),
         color = color
     )
 }
