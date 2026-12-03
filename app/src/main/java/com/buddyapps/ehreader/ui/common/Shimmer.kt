@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
@@ -44,9 +45,8 @@ fun Modifier.placeholderShimmer(
 }
 
 private fun DrawScope.drawPlaceholder(shape: Shape, color: Color) {
-    drawShape(
-        shape = shape,
-        color = color,
-        size = Size(size.width, size.height)
+    drawPath(
+        path = shape.createPath(size = Size(size.width, size.height)),
+        color = color
     )
 }

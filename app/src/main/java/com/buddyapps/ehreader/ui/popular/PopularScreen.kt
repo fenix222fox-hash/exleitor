@@ -68,8 +68,8 @@ fun PopularScreen(
                 }
             )
         }
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+    ) { contentPadding ->
+        Box(modifier = Modifier.padding(contentPadding).fillMaxSize()) {
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = viewModel::retry,

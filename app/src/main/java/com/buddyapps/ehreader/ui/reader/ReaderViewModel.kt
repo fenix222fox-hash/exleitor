@@ -3,6 +3,7 @@ package com.buddyapps.ehreader.ui.reader
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.buddyapps.ehreader.data.source.EHentaiSource
 import com.buddyapps.ehreader.data.repository.LibraryRepository
 import com.buddyapps.ehreader.data.settings.SettingsRepository
 import com.buddyapps.ehreader.domain.model.GalleryPage
@@ -106,8 +107,8 @@ class ReaderViewModel @Inject constructor(
             runCatching { library.updateProgressOnly(gid, safePage) }
         }
 
-        ensureChunk((safePage - 1) / HentaiSource.PAGE_CHUNK_SIZE)
-        (safePage - 1)..(safePage + 2).forEach { index ->
+        ensureChunk((safePage - 1) / EHentaiSource.PAGE_CHUNK_SIZE)
+        ((safePage - 1)..(safePage + 2)).forEach { index ->
             sortedPages().getOrNull(index)?.let(::resolveIfNeeded)
         }
     }

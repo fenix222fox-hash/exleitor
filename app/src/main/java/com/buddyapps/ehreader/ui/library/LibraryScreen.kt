@@ -1,5 +1,6 @@
 package com.buddyapps.ehreader.ui.library
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,7 +47,7 @@ import com.buddyapps.ehreader.ui.common.EmptyState
 import com.buddyapps.ehreader.ui.common.GalleryCard
 import com.buddyapps.ehreader.ui.common.displayLabel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun LibraryScreen(
     onOpenGallery: (Long, String) -> Unit,

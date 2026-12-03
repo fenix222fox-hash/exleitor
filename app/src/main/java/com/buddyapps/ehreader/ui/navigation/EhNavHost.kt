@@ -26,6 +26,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.buddyapps.ehreader.R
+import com.buddyapps.ehreader.domain.model.AppSettings
 import com.buddyapps.ehreader.ui.gallery.GalleryDetailScreen
 import com.buddyapps.ehreader.ui.library.LibraryScreen
 import com.buddyapps.ehreader.ui.popular.PopularScreen

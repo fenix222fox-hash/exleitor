@@ -109,8 +109,8 @@ fun ReaderScreen(
                 }
             )
         }
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+    ) { contentPadding ->
+        Box(modifier = Modifier.padding(contentPadding).fillMaxSize()) {
             when {
                 ui.state is UiState.Error && ui.pages.isEmpty() -> {
                     ErrorState(error = ui.state as UiState.Error, onRetry = viewModel::retry)
