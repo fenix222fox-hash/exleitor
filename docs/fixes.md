@@ -1,0 +1,84 @@
+# Correções da versão 1.0.1
+
+Ordem executada, com `assembleDebug` após cada item. A suite `./gradlew test` passa ao final.
+
+## 1. Faixa preta no rodapé
+
+- `ui/navigation/EhNavHost.kt`: a `NavigationBar` permanece no `bottomBar` do `Scaffold`
+  raiz; o conteúdo continua consumindo `innerPadding` via `Modifier.padding(padding)`.
+  O Scaffold agora preenche a tela e usa `contentWindowInsets = WindowInsets(0, 0, 0, 0)`,
+  para que a barra seja desenhada até a borda inferior sob o gesto do sistema.
+- `ui/search/SearchScreen.kt`, `ui/popular/PopularScreen.kt`, `ui/library/LibraryScreen.kt`,
+  `ui/gallery/GalleryDetailScreen.kt`, `ui/reader/ReaderScreen.kt`,
+  `ui/settings/SettingsScreen.kt`: os Scaffolds internos também declaram
+  `contentWindowInsets = WindowInsets(0, 0, 0, 0)`, eliminando o duplo padding dos
+  insets do sistema que deixava uma faixa sem conteúdo no rodapé. Nenhuma tela
+  recebe padding externo.
+
+## 2. Downloads fora do cache/filesDir
+
+- `data/repository/LibraryRepository.kt`: `getGalleryDownloadDir()` passa a usar
+  `context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)/downloads/<gid>`.
+  A resolução verifica disponibilidade/escrita e cai para `filesDir` se o
+  armazenamento externo não estiver montado — não é preciso permissão de
+  armazenamento para o diretório privado do app. `deleteDownload()` remove também
+  o diretório legado. Novo `migrateLegacyDownloadFiles()` move/copia os arquivos
+  antigos e reescreve o `localPath` no Room.
+- `data/local/LibraryDao.kt`: `getAllDownloadedPages()` e `updatePageLocalPath()`
+  para a migração e a reescrita da existência dos arquivos.
+- `data/local/AppDatabase.kt`: versão do banco de 1 para 2.
+- `di/AppModule.kt`: `Migration(1, 2)` reescreve o prefixo `localPath` de
+  `filesDir/downloads/` para `getExternalFilesDir(PICTURES)/downloads/`.
+- `EhReaderApp.kt`: dispara a migração dos arquivos em segundo plano no startup.
+
+## 3. Login nos dois domínios
+
+- `data/network/AuthRepository.kt`: faz um GET na página de login para obter os
+  cookies de sessão, envia um POST real com `UserName`/`PassWord`/`CookieDate`,
+  confirma os cookies `ipb_member_id`/`ipb_pass_hash`, verifica a sessão no
+  E-Hentai lendo o nome da conta e visita o ExHentai para o cookie `igneous`
+  (domínio separado). Falha no ExHentai não invalida a sessão do E-Hentai.
+- `data/network/RequestCoordinator.kt`: `postForm()` aceita `origin`, envia
+  `User-Agent`, `Referer`, `Origin` e `Upgrade-Insecure-Requests`.
+- `data/network/PersistentCookieJar.kt`: cookies expirados são removidos e
+  persistidos ao carregar; o jar continua gravando em `EncryptedSharedPreferences`.
+- `data/parser/Selectors.kt` e `data/parser/EHentaiParser.kt`: novo seletor
+  `ACCOUNT_NAME_LINK` e `parseAccountName()` para a verificação de sessão.
+- `ui/settings/SettingsViewModel.kt`: novo `loginError` com a mensagem detalhada
+  de falha.
+- `ui/settings/SettingsScreen.kt`: erro visível em linha, indicador de progresso
+  durante o login e estado de acesso ao ExHentai.
+- `res/values/strings.xml`: strings em pt-BR para erros de login e acesso ao
+  ExHentai (nenhum texto solto na UI).
+
+## 4. Pager horizontal travado pelo zoom
+
+- `ui/reader/ZoomablePage.kt`: `detectTransformGestures` foi substituído por um
+  gesto próprio com `awaitEachGesture`. Com uma única figura e sem zoom, o evento
+  **não é consumido**, então o `HorizontalPager` continua dono do arrasto
+  horizontal. Pinça e pan (somente com `scale > 1`) consomem o gesto; duplo toque
+  continua alternando 1x/2.5x.
+
+## 5. Modo vertical
+
+- `ui/reader/ReaderScreen.kt`: o modo contínuo é um `LazyColumn` com
+  `rememberLazyListState`, altura de cada item pela proporção real da imagem e
+  progresso preservado: ao entrar, rola para a última página lida e, ao rolar,
+  salva `firstVisibleItemIndex + 1` no ViewModel/Room.
+- `ui/reader/ZoomablePage.kt`: novo callback `onImageSize` (via `onSuccess` do
+  Coil) que informa largura/altura para o cálculo da proporção.
+
+## 6. Verificação de busca, tags e populares
+
+- Nenhuma das mudanças anteriores tocou o fluxo de `SearchViewModel`,
+  `PopularViewModel` ou a extração de tags. A suíte encontrou uma falha
+  pré-existente: `parseGalleryList` não lia a contagem de páginas no layout
+  compacto `.gl4c`.
+- `data/parser/Selectors.kt`: `LIST_META_CONTAINER` agora inclui `.gl4c`.
+  `./gradlew test` passa nos três testes do parser (lista/cursor, detalhe/tags
+  e leitor/limite de requisições), e `assembleDebug` compila sem warnings.
+
+## Build
+
+- `versionName = 1.0.1`, `versionCode = 2`.
+- APK assinado publicado no release `v1.0.1`.
