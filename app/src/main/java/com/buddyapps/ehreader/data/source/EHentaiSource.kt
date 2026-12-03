@@ -1,0 +1,217 @@
+package com.buddyapps.ehreader.data.source
+
+import android.util.LruCache
+import com.buddyapps.ehreader.data.network.RequestCoordinator
+import com.buddyapps.ehreader.data.parser.EHentaiParser
+import com.buddyapps.ehreader.data.settings.SettingsRepository
+import com.buddyapps.ehreader.domain.model.EhCategory
+import com.buddyapps.ehreader.domain.model.GalleryDetail
+import com.buddyapps.ehreader.domain.model.GalleryPage
+import com.buddyapps.ehreader.domain.model.ImageQuality
+import com.buddyapps.ehreader.domain.model.PageChunk
+import com.buddyapps.ehreader.domain.model.PagedGalleryResult
+import com.buddyapps.ehreader.domain.model.SearchFilter
+import com.buddyapps.ehreader.domain.model.SourceSite
+import com.buddyapps.ehreader.domain.source.HentaiSource
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.ceil
+
+@Singleton
+class EHentaiSource @Inject constructor(
+    private val requestCoordinator: RequestCoordinator,
+    private val parser: EHentaiParser,
+    private val settingsRepository: SettingsRepository
+) : HentaiSource {
+
+    override val sourceId: String = "ehentai"
+
+    // Cache de entradas de páginas por galeria (para agrupar em blocos de 20 sem refazer fetch)
+    private val galleryPagesCache = LruCache<String, MutableMap<Int, GalleryPage>>(24)
+    private val galleryTotalsCache = LruCache<String, Int>(24)
+    private val siteThumbPageSizeCache = LruCache<String, Int>(24)
+
+    // Cache em memória de URLs resolvidas do leitor (/s/...)
+    private val resolvedImageCache = LruCache<String, GalleryPage>(256)
+
+    private fun currentSite(): SourceSite = settingsRepository.settings.value.sourceSite
+
+    override suspend fun search(filter: SearchFilter, cursor: String?): PagedGalleryResult {
+        val site = currentSite()
+        val urlBuilder = site.baseUrl.toHttpUrl().newBuilder()
+
+        val query = filter.effectiveQuery()
+        if (query.isNotBlank()) {
+            urlBuilder.addQueryParameter("f_search", query)
+        }
+        val catsMask = EhCategory.toExcludedBitmask(filter.categories)
+        if (catsMask > 0) {
+            urlBuilder.addQueryParameter("f_cats", catsMask.toString())
+        }
+        if (filter.minRating >= 2) {
+            urlBuilder.addQueryParameter("f_sr", "on")
+            urlBuilder.addQueryParameter("f_srdd", filter.minRating.toString())
+        }
+        if (!cursor.isNullOrBlank()) {
+            if (cursor.startsWith("page:")) {
+                urlBuilder.addQueryParameter("page", cursor.removePrefix("page:"))
+            } else {
+                urlBuilder.addQueryParameter("next", cursor)
+            }
+        }
+
+        val url = urlBuilder.build().toString()
+        val response = requestCoordinator.getHtml(url = url, referer = site.baseUrl)
+        return parser.parseGalleryList(response.body, site)
+    }
+
+    override suspend fun popular(): PagedGalleryResult {
+        val site = currentSite()
+        val url = "${site.baseUrl}/popular"
+        val response = requestCoordinator.getHtml(url = url, referer = site.baseUrl)
+        return parser.parseGalleryList(response.body, site)
+    }
+
+    override suspend fun gallery(gid: Long, token: String): GalleryDetail {
+        val site = currentSite()
+        val url = "${site.baseUrl}/g/$gid/$token/"
+        val response = requestCoordinator.getHtml(url = url, referer = site.baseUrl)
+        val detail = parser.parseGalleryDetail(response.body, gid, token, site)
+        val batch = parser.parseGalleryPageEntries(response.body, site)
+
+        val key = galleryCacheKey(site, gid, token)
+        val map = getOrCreatePageMap(key)
+        synchronized(map) {
+            batch.pages.forEach { map[it.pageNumber] = it }
+        }
+        if (batch.pages.isNotEmpty()) {
+            siteThumbPageSizeCache.put(key, batch.pages.size)
+        }
+        val total = maxOf(detail.pageCount, batch.totalPagesFromSummary)
+        galleryTotalsCache.put(key, total)
+
+        return detail.copy(pageCount = total)
+    }
+
+    override suspend fun pages(gid: Long, token: String, chunkIndex: Int): PageChunk {
+        val site = currentSite()
+        val key = galleryCacheKey(site, gid, token)
+        val pageMap = getOrCreatePageMap(key)
+
+        val startPage = chunkIndex * PAGE_CHUNK_SIZE + 1
+        val endPage = startPage + PAGE_CHUNK_SIZE - 1
+
+        // Descobre quantas miniaturas por página o site entrega (normalmente 20 ou 40)
+        if (siteThumbPageSizeCache.get(key) == null || pageMap[startPage] == null) {
+            val estimatedPerHtmlPage = siteThumbPageSizeCache.get(key) ?: DEFAULT_SITE_THUMBS_PER_PAGE
+            val firstSitePage = ((startPage - 1) / estimatedPerHtmlPage).coerceAtLeast(0)
+            fetchSiteThumbnailPage(site, gid, token, key, pageMap, firstSitePage)
+
+            val actualPerHtmlPage = siteThumbPageSizeCache.get(key) ?: estimatedPerHtmlPage
+            val lastNeededSitePage = ((endPage - 1) / actualPerHtmlPage).coerceAtLeast(0)
+            for (sitePage in (firstSitePage + 1)..lastNeededSitePage) {
+                val totalKnown = galleryTotalsCache.get(key) ?: Int.MAX_VALUE
+                if (sitePage * actualPerHtmlPage >= totalKnown) break
+                if (pageMap[sitePage * actualPerHtmlPage + 1] == null) {
+                    fetchSiteThumbnailPage(site, gid, token, key, pageMap, sitePage)
+                }
+            }
+        }
+
+        val totalPages = galleryTotalsCache.get(key) ?: pageMap.size
+        val chunkPages = synchronized(pageMap) {
+            (startPage..endPage).mapNotNull { pageMap[it] }
+        }
+        val totalChunks = if (totalPages <= 0) 0 else ceil(totalPages / PAGE_CHUNK_SIZE.toDouble()).toInt()
+
+        return PageChunk(
+            chunkIndex = chunkIndex,
+            pages = chunkPages,
+            totalPages = totalPages,
+            hasMore = chunkIndex + 1 < totalChunks && chunkPages.isNotEmpty()
+        )
+    }
+
+    override suspend fun resolvePageImage(
+        page: GalleryPage,
+        preferOriginal: Boolean,
+        useReloadKey: Boolean
+    ): GalleryPage {
+        val quality = settingsRepository.settings.value.imageQuality
+        val useOriginal = preferOriginal || quality == ImageQuality.ORIGINAL
+        val cacheKey = "${page.imageToken}:${page.pageNumber}:$useOriginal"
+
+        if (!useReloadKey) {
+            resolvedImageCache.get(cacheKey)?.let { cached ->
+                if (!cached.resolvedImageUrl.isNullOrBlank()) {
+                    return cached
+                }
+            }
+        }
+
+        val site = currentSite()
+        val targetUrl = if (useReloadKey && !page.reloadKey.isNullOrBlank()) {
+            val separator = if (page.viewerUrl.contains("?")) "&" else "?"
+            "${page.viewerUrl}${separator}nl=${page.reloadKey}"
+        } else {
+            page.viewerUrl
+        }
+
+        val referer = page.viewerUrl.substringBefore("/s/")
+        val response = requestCoordinator.getHtml(url = targetUrl, referer = referer.ifBlank { site.baseUrl })
+        val resolved = parser.parseReaderPageImage(
+            html = response.body,
+            page = page,
+            sourceSite = site,
+            preferOriginal = useOriginal
+        )
+        resolvedImageCache.put(cacheKey, resolved)
+        return resolved
+    }
+
+    private suspend fun fetchSiteThumbnailPage(
+        site: SourceSite,
+        gid: Long,
+        token: String,
+        key: String,
+        pageMap: MutableMap<Int, GalleryPage>,
+        sitePage: Int
+    ) {
+        val url = if (sitePage == 0) {
+            "${site.baseUrl}/g/$gid/$token/"
+        } else {
+            "${site.baseUrl}/g/$gid/$token/?p=$sitePage"
+        }
+        val response = requestCoordinator.getHtml(url = url, referer = "${site.baseUrl}/g/$gid/$token/")
+        val batch = parser.parseGalleryPageEntries(response.body, site)
+        synchronized(pageMap) {
+            batch.pages.forEach { pageMap[it.pageNumber] = it }
+        }
+        if (sitePage == 0 && batch.pages.isNotEmpty()) {
+            siteThumbPageSizeCache.put(key, batch.pages.size)
+        }
+        if (batch.totalPagesFromSummary > 0) {
+            val prev = galleryTotalsCache.get(key) ?: 0
+            galleryTotalsCache.put(key, maxOf(prev, batch.totalPagesFromSummary))
+        }
+    }
+
+    private fun getOrCreatePageMap(key: String): MutableMap<Int, GalleryPage> {
+        synchronized(galleryPagesCache) {
+            val existing = galleryPagesCache.get(key)
+            if (existing != null) return existing
+            val created = mutableMapOf<Int, GalleryPage>()
+            galleryPagesCache.put(key, created)
+            return created
+        }
+    }
+
+    private fun galleryCacheKey(site: SourceSite, gid: Long, token: String): String =
+        "${site.name}:$gid:$token"
+
+    companion object {
+        const val PAGE_CHUNK_SIZE = 20
+        private const val DEFAULT_SITE_THUMBS_PER_PAGE = 40
+    }
+}

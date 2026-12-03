@@ -1,0 +1,214 @@
+package com.buddyapps.ehreader.ui.navigation
+
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.buddyapps.ehreader.R
+import com.buddyapps.ehreader.ui.gallery.GalleryDetailScreen
+import com.buddyapps.ehreader.ui.library.LibraryScreen
+import com.buddyapps.ehreader.ui.popular.PopularScreen
+import com.buddyapps.ehreader.ui.reader.ReaderScreen
+import com.buddyapps.ehreader.ui.search.SearchScreen
+import com.buddyapps.ehreader.ui.settings.SettingsScreen
+import kotlinx.serialization.Serializable
+
+@Serializable
+sealed interface EhRoute {
+    @Serializable
+    data object Search : EhRoute
+
+    @Serializable
+    data object Popular : EhRoute
+
+    @Serializable
+    data object Library : EhRoute
+
+    @Serializable
+    data object Settings : EhRoute
+
+    @Serializable
+    data class Gallery(val gid: Long, val token: String) : EhRoute
+
+    @Serializable
+    data class Reader(
+        val gid: Long,
+        val token: String,
+        val title: String,
+        val startPage: Int,
+        val pageCount: Int
+    ) : EhRoute
+}
+
+@Composable
+fun EhReaderRoot(
+    settings: AppSettings,
+    modifier: Modifier = Modifier,
+    navController: NavHostController = rememberNavController()
+) {
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val destination = backStackEntry?.destination
+    val showBottomBar = destination?.let { dest ->
+        dest.hasRoute<EhRoute.Search>() ||
+            dest.hasRoute<EhRoute.Popular>() ||
+            dest.hasRoute<EhRoute.Library>()
+    } ?: true
+
+    Scaffold(
+        modifier = modifier,
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                ) {
+                    NavigationBarItem(
+                        selected = destination?.hasRoute<EhRoute.Search>() == true,
+                        onClick = {
+                            navController.navigate(EhRoute.Search) {
+                                popUpTo(EhRoute.Search) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null
+                            )
+                        },
+                        label = { Text(stringResource(R.string.tab_search)) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                    NavigationBarItem(
+                        selected = destination?.hasRoute<EhRoute.Popular>() == true,
+                        onClick = {
+                            navController.navigate(EhRoute.Popular) {
+                                popUpTo(EhRoute.Search) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Filled.TrendingUp,
+                                contentDescription = null
+                            )
+                        },
+                        label = { Text(stringResource(R.string.tab_popular)) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                    NavigationBarItem(
+                        selected = destination?.hasRoute<EhRoute.Library>() == true,
+                        onClick = {
+                            navController.navigate(EhRoute.Library) {
+                                popUpTo(EhRoute.Search) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Filled.Bookmarks,
+                                contentDescription = null
+                            )
+                        },
+                        label = { Text(stringResource(R.string.tab_library)) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        EhNavHost(
+            navController = navController,
+            modifier = Modifier.padding(padding)
+        )
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun EhNavHost(
+    navController: NavHostController,
+    modifier: Modifier = Modifier
+) {
+    SharedTransitionLayout {
+        NavHost(
+            navController = navController,
+            startDestination = EhRoute.Search,
+            modifier = modifier
+        ) {
+            composable<EhRoute.Search> {
+                SearchScreen(
+                    onOpenGallery = { gid, token ->
+                        navController.navigate(EhRoute.Gallery(gid, token))
+                    },
+                    onSettings = { navController.navigate(EhRoute.Settings) },
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this@composable
+                )
+            }
+
+            composable<EhRoute.Popular> {
+                PopularScreen(
+                    onOpenGallery = { gid, token ->
+                        navController.navigate(EhRoute.Gallery(gid, token))
+                    },
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this@composable
+                )
+            }
+
+            composable<EhRoute.Library> {
+                LibraryScreen(
+                    onOpenGallery = { gid, token ->
+                        navController.navigate(EhRoute.Gallery(gid, token))
+                    },
+                    onSettings = { navController.navigate(EhRoute.Settings) }
+                )
+            }
+
+            composable<EhRoute.Gallery> {
+                GalleryDetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenReader = { gid, token, title, startPage, pageCount ->
+                        navController.navigate(
+                            EhRoute.Reader(gid, token, title, startPage, pageCount)
+                        )
+                    },
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this@composable
+                )
+            }
+
+            composable<EhRoute.Reader> {
+                ReaderScreen(onBack = { navController.popBackStack() })
+            }
+
+            composable<EhRoute.Settings> {
+                SettingsScreen(onBack = { navController.popBackStack() })
+            }
+        }
+    }
+}

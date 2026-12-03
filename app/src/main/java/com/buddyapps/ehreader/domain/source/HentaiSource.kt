@@ -1,0 +1,35 @@
+package com.buddyapps.ehreader.domain.source
+
+import com.buddyapps.ehreader.domain.model.GalleryDetail
+import com.buddyapps.ehreader.domain.model.GalleryPage
+import com.buddyapps.ehreader.domain.model.PageChunk
+import com.buddyapps.ehreader.domain.model.PagedGalleryResult
+import com.buddyapps.ehreader.domain.model.SearchFilter
+
+interface HentaiSource {
+    val sourceId: String
+
+    suspend fun search(
+        filter: SearchFilter,
+        cursor: String? = null
+    ): PagedGalleryResult
+
+    suspend fun popular(): PagedGalleryResult
+
+    suspend fun gallery(
+        gid: Long,
+        token: String
+    ): GalleryDetail
+
+    suspend fun pages(
+        gid: Long,
+        token: String,
+        chunkIndex: Int
+    ): PageChunk
+
+    suspend fun resolvePageImage(
+        page: GalleryPage,
+        preferOriginal: Boolean = false,
+        useReloadKey: Boolean = false
+    ): GalleryPage
+}

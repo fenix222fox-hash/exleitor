@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ExLeitor</string>
+
+    <!-- Navegação -->
+    <string name="tab_search">Buscar</string>
+    <string name="tab_popular">Populares</string>
+    <string name="tab_library">Biblioteca</string>
+
+    <!-- Busca e listas -->
+    <string name="search_placeholder">Buscar galerias, tags ou artistas</string>
+    <string name="filter_translated">Traduzido</string>
+    <string name="load_more">Carregar mais</string>
+    <string name="empty_results">Nenhuma galeria encontrada. Tente outro termo ou remova filtros.</string>
+
+    <!-- Categorias -->
+    <string name="category_doujinshi">Doujinshi</string>
+    <string name="category_manga">Mangá</string>
+    <string name="category_artist_cg">Artist CG</string>
+    <string name="category_game_cg">Game CG</string>
+    <string name="category_western">Western</string>
+    <string name="category_non_h">Não-H</string>
+    <string name="category_image_set">Image Set</string>
+    <string name="category_cosplay">Cosplay</string>
+    <string name="category_asian_porn">Asian Porn</string>
+    <string name="category_misc">Diversos</string>
+
+    <!-- Detalhe da galeria -->
+    <string name="detail_title">Detalhes da galeria</string>
+    <string name="detail_pages">%1$d páginas</string>
+    <string name="detail_uploader">Publicado por</string>
+    <string name="detail_rating">Avaliação</string>
+    <string name="detail_rating_value">%1$.2f (%2$d avaliações)</string>
+    <string name="detail_favorites_count">Favoritos</string>
+    <string name="detail_posted">Publicado em</string>
+    <string name="detail_language">Idioma</string>
+    <string name="detail_file_size">Tamanho do arquivo</string>
+    <string name="detail_tags">Tags</string>
+    <string name="detail_open">Abrir</string>
+    <string name="detail_download">Baixar</string>
+    <string name="detail_favorite">Favoritar</string>
+    <string name="detail_unfavorite">Remover dos favoritos</string>
+    <string name="msg_favorite_added">Adicionado aos favoritos</string>
+    <string name="msg_favorite_removed">Removido dos favoritos</string>
+    <string name="msg_download_queued">Download na fila</string>
+    <string name="page_count_short">%1$d pág.</string>
+
+    <!-- Leitor -->
+    <string name="reader_page_indicator">Página %1$d de %2$d</string>
+    <string name="reader_empty">Esta galeria ainda não tem páginas disponíveis.</string>
+    <string name="reading_horizontal">Horizontal</string>
+    <string name="reading_vertical">Contínuo</string>
+
+    <!-- Biblioteca -->
+    <string name="library_tab_favorites">Favoritos</string>
+    <string name="library_tab_downloads">Downloads</string>
+    <string name="library_empty_favorites">Você ainda não favoritou nenhuma galeria.</string>
+    <string name="library_empty_downloads">Nenhum download salvo neste dispositivo.</string>
+    <string name="library_last_page">Última leitura: página %1$d</string>
+    <string name="download_item_status">%1$s · %2$d de %3$d páginas</string>
+    <string name="download_queued">Na fila</string>
+    <string name="downloading">Baixando</string>
+    <string name="download_paused">Pausado</string>
+    <string name="download_completed">Concluído</string>
+    <string name="download_failed">Falhou</string>
+    <string name="download_cancelled">Cancelado</string>
+
+    <!-- Ajustes -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_login_title">Conta e login</string>
+    <string name="settings_username">Usuário</string>
+    <string name="settings_password">Senha</string>
+    <string name="settings_login">Entrar</string>
+    <string name="settings_logout">Sair</string>
+    <string name="settings_login_state_yes">Sessão ativa</string>
+    <string name="settings_login_state_no">Sem sessão ativa</string>
+    <string name="settings_logged_as">Conectado como %1$s</string>
+    <string name="settings_login_success">Login realizado com sucesso</string>
+    <string name="settings_logout_done">Sessão encerrada</string>
+    <string name="settings_error_blank">Informe usuário e senha</string>
+    <string name="settings_age_notice">Acesso a conteúdo destinado a maiores de 18 anos. Você deve ter idade legal para utilizá-lo.</string>
+    <string name="settings_site_title">Fonte do catálogo</string>
+    <string name="settings_site_ehentai">E-Hentai</string>
+    <string name="settings_site_exhentai">ExHentai</string>
+    <string name="settings_site_warning">O ExHentai exige login e possui um catálogo diferente do E-Hentai. Alguns títulos podem não aparecer em um ou outro.</string>
+    <string name="settings_theme_title">Estilo de cores</string>
+    <string name="settings_theme_dynamic">Dinâmico</string>
+    <string name="settings_theme_static">Estático</string>
+    <string name="settings_mode_title">Aparência</string>
+    <string name="settings_mode_system">Sistema</string>
+    <string name="settings_mode_light">Claro</string>
+    <string name="settings_mode_dark">Escuro</string>
+    <string name="settings_quality_title">Qualidade da imagem</string>
+    <string name="quality_data_saver">Economia de dados</string>
+    <string name="quality_standard">Padrão</string>
+    <string name="quality_original">Original</string>
+    <string name="settings_reading_title">Modo de leitura</string>
+
+    <!-- Erros -->
+    <string name="error_offline">Sem conexão com a internet. Verifique sua rede e tente novamente.</string>
+    <string name="error_timeout">A conexão demorou demais. Tente novamente.</string>
+    <string name="error_service_unavailable">Serviço indisponível (HTTP %1$d). Tente novamente em instantes.</string>
+    <string name="error_rate_limited">Excesso de requisições. Aguardando para tentar novamente…</string>
+    <string name="error_blocked">Acesso bloqueado: %1$s. Faça login ou tente mais tarde.</string>
+    <string name="error_blocked_detail">a página não está disponível</string>
+    <string name="error_auth_required">Login necessário para acessar este conteúdo.</string>
+    <string name="error_unknown">Erro inesperado: %1$s</string>
+    <string name="error_unknown_detail">detalhes não disponíveis</string>
+    <string name="retry">Tentar novamente</string>
+    <string name="retry_in_seconds">Tentar em %1$ds</string>
+
+    <!-- Acessibilidade -->
+    <string name="cd_back">Voltar</string>
+    <string name="cd_settings">Ajustes</string>
+    <string name="cd_search">Buscar</string>
+    <string name="cd_clear_search">Limpar busca</string>
+    <string name="cd_refresh">Atualizar</string>
+    <string name="cd_cover">Capa de %1$s</string>
+    <string name="cd_rating">Avaliação</string>
+    <string name="cd_favorite">Favoritar galeria</string>
+    <string name="cd_unfavorite">Remover galeria dos favoritos</string>
+    <string name="cd_reader_page">Página %1$d do leitor</string>
+    <string name="cd_reading_horizontal">Usar leitura horizontal</string>
+    <string name="cd_reading_vertical">Usar leitura contínua</string>
+    <string name="cd_resume_download">Retomar download</string>
+    <string name="cd_pause_download">Pausar download</string>
+    <string name="cd_delete_download">Excluir download</string>
+
+    <!-- Notificações de download -->
+    <string name="download_channel_name">Downloads de galerias</string>
+    <string name="download_channel_desc">Mostra o progresso dos downloads para leitura offline</string>
+    <string name="download_preparing">Preparando download…</string>
+    <string name="download_progress_text">Baixando página %1$d de %2$d</string>
+    <string name="download_complete_notif">Download concluído</string>
+    <string name="download_failed_notif">Falha no download</string>
+</resources>

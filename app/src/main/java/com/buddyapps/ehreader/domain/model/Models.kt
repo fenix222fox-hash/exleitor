@@ -1,0 +1,171 @@
+package com.buddyapps.ehreader.domain.model
+
+enum class EhCategory(
+    val apiName: String,
+    val bitMask: Int,
+    val labelResKey: String
+) {
+    DOUJINSHI("Doujinshi", 2, "category_doujinshi"),
+    MANGA("Manga", 4, "category_manga"),
+    ARTIST_CG("Artist CG", 8, "category_artist_cg"),
+    GAME_CG("Game CG", 16, "category_game_cg"),
+    WESTERN("Western", 512, "category_western"),
+    NON_H("Non-H", 256, "category_non_h"),
+    IMAGE_SET("Image Set", 32, "category_image_set"),
+    COSPLAY("Cosplay", 64, "category_cosplay"),
+    ASIAN_PORN("Asian Porn", 128, "category_asian_porn"),
+    MISC("Misc", 1, "category_misc");
+
+    companion object {
+        const val ALL_MASK: Int = 1023
+
+        fun fromRaw(raw: String): EhCategory {
+            val normalized = raw.trim().lowercase()
+            return entries.firstOrNull { it.apiName.lowercase() == normalized } ?: MISC
+        }
+
+        fun toExcludedBitmask(selected: Set<EhCategory>): Int {
+            if (selected.isEmpty() || selected.size == entries.size) return 0
+            val includedMask = selected.fold(0) { acc, cat -> acc or cat.bitMask }
+            return ALL_MASK xor includedMask
+        }
+    }
+}
+
+enum class SourceSite(val baseUrl: String, val host: String) {
+    E_HENTAI("https://e-hentai.org", "e-hentai.org"),
+    EX_HENTAI("https://exhentai.org", "exhentai.org")
+}
+
+enum class ThemeFlavor {
+    DYNAMIC,
+    STATIC
+}
+
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
+}
+
+enum class ImageQuality {
+    DATA_SAVER,
+    STANDARD,
+    ORIGINAL
+}
+
+enum class ReadingMode {
+    HORIZONTAL,
+    VERTICAL
+}
+
+data class SearchFilter(
+    val query: String = "",
+    val categories: Set<EhCategory> = emptySet(),
+    val minRating: Int = 0,
+    val translatedOnly: Boolean = false
+) {
+    fun effectiveQuery(): String {
+        val trimmed = query.trim()
+        return if (translatedOnly && !trimmed.contains("translated", ignoreCase = true)) {
+            listOf(trimmed, "language:translated").filter { it.isNotBlank() }.joinToString(" ")
+        } else {
+            trimmed
+        }
+    }
+}
+
+data class GallerySummary(
+    val gid: Long,
+    val token: String,
+    val title: String,
+    val coverUrl: String,
+    val category: EhCategory,
+    val uploader: String,
+    val rating: Float,
+    val pageCount: Int,
+    val postedAt: String,
+    val tagsPreview: List<String> = emptyList(),
+    val sourceSite: SourceSite = SourceSite.E_HENTAI
+)
+
+data class GalleryTag(
+    val namespace: String,
+    val name: String
+) {
+    val fullTag: String
+        get() = if (namespace.isBlank() || namespace == "misc") name else "$namespace:$name"
+}
+
+data class GalleryDetail(
+    val gid: Long,
+    val token: String,
+    val title: String,
+    val subtitle: String,
+    val coverUrl: String,
+    val category: EhCategory,
+    val uploader: String,
+    val postedAt: String,
+    val language: String,
+    val fileSize: String,
+    val pageCount: Int,
+    val rating: Float,
+    val ratingCount: Int,
+    val favoriteCount: Int,
+    val tags: List<GalleryTag>,
+    val sourceSite: SourceSite = SourceSite.E_HENTAI
+) {
+    fun toSummary(): GallerySummary = GallerySummary(
+        gid = gid,
+        token = token,
+        title = title,
+        coverUrl = coverUrl,
+        category = category,
+        uploader = uploader,
+        rating = rating,
+        pageCount = pageCount,
+        postedAt = postedAt,
+        tagsPreview = tags.take(6).map { it.fullTag },
+        sourceSite = sourceSite
+    )
+}
+
+data class GalleryPage(
+    val pageNumber: Int,
+    val viewerUrl: String,
+    val imageToken: String,
+    val thumbnailUrl: String,
+    val resolvedImageUrl: String? = null,
+    val originalImageUrl: String? = null,
+    val reloadKey: String? = null,
+    val localFilePath: String? = null
+)
+
+data class PageChunk(
+    val chunkIndex: Int,
+    val pages: List<GalleryPage>,
+    val totalPages: Int,
+    val hasMore: Boolean
+)
+
+data class PagedGalleryResult(
+    val items: List<GallerySummary>,
+    val nextCursor: String?,
+    val hasMore: Boolean
+)
+
+sealed interface SourceError {
+    data object Offline : SourceError
+    data object Timeout : SourceError
+    data class ServiceUnavailable(val code: Int = 503) : SourceError
+    data class RateLimited(val retryAfterSeconds: Int = 30, val detail: String = "") : SourceError
+    data class Blocked(val detail: String = "") : SourceError
+    data object AuthRequired : SourceError
+    data class Unknown(val detail: String = "") : SourceError
+}
+
+class SourceException(
+    val error: SourceError,
+    override val message: String = error.toString(),
+    override val cause: Throwable? = null
+) : Exception(message, cause)

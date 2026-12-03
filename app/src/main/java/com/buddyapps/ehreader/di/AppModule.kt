@@ -1,0 +1,84 @@
+package com.buddyapps.ehreader.di
+
+import android.content.Context
+import androidx.room.Room
+import com.buddyapps.ehreader.data.local.AppDatabase
+import com.buddyapps.ehreader.data.local.LibraryDao
+import com.buddyapps.ehreader.data.network.PersistentCookieJar
+import com.buddyapps.ehreader.data.network.RequestCoordinator
+import com.buddyapps.ehreader.data.parser.EHentaiParser
+import com.buddyapps.ehreader.data.source.EHentaiSource
+import com.buddyapps.ehreader.domain.source.HentaiSource
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object NetworkAndDatabaseModule {
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(
+        cookieJar: PersistentCookieJar
+    ): OkHttpClient {
+        return OkHttpClient.Builder()
+            .cookieJar(cookieJar)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .addInterceptor { chain ->
+                val original = chain.request()
+                val reqBuilder = original.newBuilder()
+                if (original.header("User-Agent").isNullOrBlank()) {
+                    reqBuilder.header("User-Agent", RequestCoordinator.REALISTIC_USER_AGENT)
+                }
+                if (original.header("Referer").isNullOrBlank()) {
+                    val host = original.url.host
+                    if (host.contains("exhentai")) {
+                        reqBuilder.header("Referer", "https://exhentai.org/")
+                    } else {
+                        reqBuilder.header("Referer", "https://e-hentai.org/")
+                    }
+                }
+                chain.proceed(reqBuilder.build())
+            }
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideEHentaiParser(): EHentaiParser = EHentaiParser()
+
+    @Provides
+    @Singleton
+    fun provideAppDatabase(
+        @ApplicationContext context: Context
+    ): AppDatabase {
+        return Room.databaseBuilder(
+            context,
+            AppDatabase::class.java,
+            "eh_reader.db"
+        ).build()
+    }
+
+    @Provides
+    fun provideLibraryDao(db: AppDatabase): LibraryDao = db.libraryDao()
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class SourceBindingModule {
+
+    @Binds
+    @Singleton
+    abstract fun bindHentaiSource(impl: EHentaiSource): HentaiSource
+}
