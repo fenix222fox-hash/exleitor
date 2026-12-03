@@ -29,7 +29,7 @@ class SettingsRepository @Inject constructor(
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val encryptedPrefs: SharedPreferences by lazy {
+    private val securePrefs: SharedPreferences by lazy {
         val masterKey = MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
@@ -96,10 +96,10 @@ class SettingsRepository @Inject constructor(
         _settings.value = _settings.value.copy(readingMode = mode)
     }
 
-    fun getEncryptedPrefs(): SharedPreferences = encryptedPrefs
+    fun getEncryptedPrefs(): SharedPreferences = securePrefs
 
     fun saveCredentials(username: String, password: String) {
-        encryptedPrefs.edit()
+        securePrefs.edit()
             .putString(KEY_USERNAME, username)
             .putString(KEY_PASSWORD, password)
             .apply()
@@ -107,13 +107,13 @@ class SettingsRepository @Inject constructor(
 
     fun getCredentials(): StoredCredentials {
         return StoredCredentials(
-            username = encryptedPrefs.getString(KEY_USERNAME, "").orEmpty(),
-            password = encryptedPrefs.getString(KEY_PASSWORD, "").orEmpty()
+            username = securePrefs.getString(KEY_USERNAME, "").orEmpty(),
+            password = securePrefs.getString(KEY_PASSWORD, "").orEmpty()
         )
     }
 
     fun clearCredentials() {
-        encryptedPrefs.edit()
+        securePrefs.edit()
             .remove(KEY_USERNAME)
             .remove(KEY_PASSWORD)
             .apply()
