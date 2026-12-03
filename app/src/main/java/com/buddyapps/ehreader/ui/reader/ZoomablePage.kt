@@ -1,7 +1,8 @@
 package com.buddyapps.ehreader.ui.reader
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -15,12 +16,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.GalleryPage
+import kotlin.math.hypot
 
 /** Página do leitor com zoom por pinça e duplo toque, pan e reset. */
 @Composable
@@ -35,14 +39,66 @@ fun ZoomablePage(
         modifier = modifier
             .clipToBounds()
             .pointerInput(page.pageNumber) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    val nextScale = (scale * zoom).coerceIn(1f, 5f)
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    val pointers = mutableMapOf<PointerId, Offset>()
+                    var previousCentroid: Offset? = null
+                    var previousDistance = 0f
+                    var zoomFactor = 1f
+                    var pan = Offset.Zero
+
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val active = event.changes.filter { it.pressed }
+                        active.forEach { pointers[it.id] = it.position }
+                        event.changes.filter { !it.pressed }.forEach { pointers.remove(it.id) }
+
+                        when {
+                            pointers.size >= 2 -> {
+                                // Pinça: pertence ao zoom, não ao pager.
+                                val first = pointers.values.elementAt(0)
+                                val second = pointers.values.elementAt(1)
+                                val centroid = Offset(
+                                    (first.x + second.x) / 2f,
+                                    (first.y + second.y) / 2f
+                                )
+                                val distance = hypot(first.x - second.x, first.y - second.y)
+                                if (previousDistance > 0f && distance > 0f) {
+                                    zoomFactor *= distance / previousDistance
+                                }
+                                previousCentroid?.let { pan += centroid - it }
+                                previousCentroid = centroid
+                                previousDistance = distance
+                                active.forEach { it.consume() }
+                            }
+
+                            pointers.size == 1 && scale > 1f -> {
+                                // Pan apenas quando ampliado; o pager não disputa o gesto.
+                                val current = pointers.values.first()
+                                previousCentroid?.let { pan += current - it }
+                                previousCentroid = current
+                                previousDistance = 0f
+                                active.forEach { it.consume() }
+                            }
+
+                            else -> {
+                                // Um dedo sem zoom: não consumir, o HorizontalPager
+                                // continua sendo o dono do arrasto horizontal.
+                                previousCentroid = pointers.values.firstOrNull()
+                                previousDistance = 0f
+                            }
+                        }
+
+                        if (active.isEmpty()) break
+                    }
+
+                    val nextScale = (scale * zoomFactor).coerceIn(1f, 5f)
+                    scale = nextScale
                     if (nextScale <= 1f) {
                         offset = Offset.Zero
                     } else {
                         offset += pan
                     }
-                    scale = nextScale
                 }
             }
             .pointerInput(page.pageNumber) {
