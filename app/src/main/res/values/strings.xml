@@ -10,6 +10,15 @@
     <!-- Busca e listas -->
     <string name="search_placeholder">Buscar galerias, tags ou artistas</string>
     <string name="filter_translated">Traduzido</string>
+    <string name="filter_language_all">Idioma: todos</string>
+    <string name="language_english">Inglês</string>
+    <string name="language_japanese">Japonês</string>
+    <string name="language_portuguese">Português</string>
+    <string name="language_spanish">Espanhol</string>
+    <string name="language_chinese">Chinês</string>
+    <string name="language_korean">Coreano</string>
+    <string name="language_french">Francês</string>
+    <string name="language_german">Alemão</string>
     <string name="load_more">Carregar mais</string>
     <string name="empty_results">Nenhuma galeria encontrada. Tente outro termo ou remova filtros.</string>
 
@@ -70,7 +79,10 @@
     <string name="settings_login_title">Conta e login</string>
     <string name="settings_username">Usuário</string>
     <string name="settings_password">Senha</string>
-    <string name="settings_login">Entrar</string>
+    <string name="settings_login">Entrar pelo site</string>
+    <string name="settings_login_web_instructions">O login abre o formulário oficial dentro do app. Digite seus dados no site e toque em verificar sessão; a senha não é copiada para os ajustes.</string>
+    <string name="settings_login_verify">Verificar sessão do site</string>
+    <string name="settings_login_cancel">Fechar login</string>
     <string name="settings_logout">Sair</string>
     <string name="settings_login_state_yes">Sessão ativa</string>
     <string name="settings_login_state_no">Sem sessão ativa</string>
@@ -88,6 +100,11 @@
     <string name="settings_site_ehentai">E-Hentai</string>
     <string name="settings_site_exhentai">ExHentai</string>
     <string name="settings_site_warning">O ExHentai exige login e possui um catálogo diferente do E-Hentai. Alguns títulos podem não aparecer em um ou outro.</string>
+    <string name="settings_download_folder_title">Pasta de downloads</string>
+    <string name="settings_download_folder_default">Usando a pasta de imagens do app.</string>
+    <string name="settings_download_folder_custom">Os próximos downloads serão salvos na pasta escolhida.</string>
+    <string name="settings_download_folder_choose">Escolher pasta</string>
+    <string name="settings_download_folder_reset">Usar pasta padrão do app</string>
     <string name="settings_theme_title">Estilo de cores</string>
     <string name="settings_theme_dynamic">Dinâmico</string>
     <string name="settings_theme_static">Estático</string>

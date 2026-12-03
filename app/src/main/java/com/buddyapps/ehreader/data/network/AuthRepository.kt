@@ -142,6 +142,54 @@ class AuthRepository @Inject constructor(
         }
     }
 
+    suspend fun completeBrowserLogin(cookieHeaders: Map<String, String>): LoginResult {
+        cookieJar.clearAuthCookies()
+        cookieJar.importBrowserCookies(cookieHeaders)
+        if (!cookieJar.hasValidAuthCookies()) {
+            _loginStatus.value = buildCurrentStatus()
+            return LoginResult.Failure(
+                SourceError.AuthRequired,
+                context.getString(R.string.login_error_no_cookies)
+            )
+        }
+        return try {
+            val home = requestCoordinator.getHtml(url = E_HENTAI_URL, referer = FORUMS_HOME_URL)
+            parser.checkForErrorPage(home.body, SourceSite.E_HENTAI)
+            if (home.code !in 200..299 || !cookieJar.hasValidAuthCookies()) {
+                cookieJar.clearAuthCookies()
+                _loginStatus.value = buildCurrentStatus()
+                return LoginResult.Failure(SourceError.AuthRequired, context.getString(R.string.login_error_session))
+            }
+            val username = parser.parseAccountName(home.body).orEmpty()
+            var hasExAccess = false
+            try {
+                val ex = requestCoordinator.getHtml(url = EXHENTAI_URL, referer = E_HENTAI_URL)
+                parser.checkForErrorPage(ex.body, SourceSite.EX_HENTAI)
+                hasExAccess = ex.code in 200..299 && cookieJar.hasExHentaiCookie()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                hasExAccess = false
+            }
+            val status = LoginStatus(
+                isLoggedIn = true,
+                memberId = cookieJar.getMemberId(),
+                hasExHentaiAccess = hasExAccess,
+                username = username
+            )
+            _loginStatus.value = status
+            LoginResult.Success(status)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SourceException) {
+            _loginStatus.value = buildCurrentStatus()
+            LoginResult.Failure(e.error, e.message)
+        } catch (e: Exception) {
+            _loginStatus.value = buildCurrentStatus()
+            LoginResult.Failure(SourceError.Unknown(e.message.orEmpty()), e.message ?: context.getString(R.string.login_error_session))
+        }
+    }
+
     fun logout() {
         cookieJar.clearAuthCookies()
         settingsRepository.clearCredentials()

@@ -49,9 +49,8 @@ class GalleryDownloadWorker @AssistedInject constructor(
         return try {
             val detail = hentaiSource.gallery(gid, token)
             val totalPages = detail.pageCount.coerceAtLeast(1)
-            val downloadDir = libraryRepository.getGalleryDownloadDir(gid)
             val existingPages = libraryDao.getDownloadedPages(gid)
-                .filter { File(it.localPath).let { f -> f.exists() && f.length() > 0L } }
+                .filter { libraryRepository.isDownloadedPageAvailable(it.localPath) }
                 .associateBy { it.pageNumber }
 
             var completedCount = existingPages.size
@@ -79,17 +78,17 @@ class GalleryDownloadWorker @AssistedInject constructor(
 
                     val resolved = hentaiSource.resolvePageImage(page, preferOriginal = false)
                     val imageUrl = resolved.resolvedImageUrl ?: continue
-                    val targetFile = downloadImageToFile(
+                    val localPath = downloadImageToStorage(
                         url = imageUrl,
                         referer = page.viewerUrl,
-                        destDir = downloadDir,
+                        gid = gid,
                         pageNumber = page.pageNumber
                     )
                     libraryDao.upsertDownloadedPage(
                         DownloadedPageEntity(
                             gid = gid,
                             pageNumber = page.pageNumber,
-                            localPath = targetFile.absolutePath,
+                            localPath = localPath,
                             viewerUrl = page.viewerUrl,
                             imageToken = page.imageToken
                         )
@@ -145,12 +144,12 @@ class GalleryDownloadWorker @AssistedInject constructor(
         }
     }
 
-    private suspend fun downloadImageToFile(
+    private suspend fun downloadImageToStorage(
         url: String,
         referer: String,
-        destDir: File,
+        gid: Long,
         pageNumber: Int
-    ): File = withContext(Dispatchers.IO) {
+    ): String = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", RequestCoordinator.REALISTIC_USER_AGENT)
@@ -170,19 +169,20 @@ class GalleryDownloadWorker @AssistedInject constructor(
                 contentType.contains("gif") -> "gif"
                 else -> "jpg"
             }
-            val outFile = File(destDir, "page_${pageNumber.toString().padStart(4, '0')}.$ext")
-            val tempFile = File(destDir, "page_${pageNumber.toString().padStart(4, '0')}.tmp")
-            body.byteStream().use { input ->
-                tempFile.outputStream().use { output ->
-                    input.copyTo(output)
+            val output = libraryRepository.openDownloadOutput(gid, pageNumber, ext)
+            try {
+                body.byteStream().use { input -> output.stream.use { stream -> input.copyTo(stream) } }
+                output.localPath
+            } catch (error: Exception) {
+                runCatching {
+                    if (output.localPath.startsWith("content://")) {
+                        applicationContext.contentResolver.delete(android.net.Uri.parse(output.localPath), null, null)
+                    } else {
+                        File(output.localPath).delete()
+                    }
                 }
+                throw error
             }
-            if (outFile.exists()) outFile.delete()
-            if (!tempFile.renameTo(outFile)) {
-                tempFile.copyTo(outFile, overwrite = true)
-                tempFile.delete()
-            }
-            outFile
         }
     }
 

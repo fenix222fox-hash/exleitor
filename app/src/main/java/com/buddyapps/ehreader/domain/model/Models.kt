@@ -63,15 +63,18 @@ data class SearchFilter(
     val query: String = "",
     val categories: Set<EhCategory> = emptySet(),
     val minRating: Int = 0,
-    val translatedOnly: Boolean = false
+    val translatedOnly: Boolean = false,
+    val language: String? = null
 ) {
     fun effectiveQuery(): String {
-        val trimmed = query.trim()
-        return if (translatedOnly && !trimmed.contains("translated", ignoreCase = true)) {
-            listOf(trimmed, "language:translated").filter { it.isNotBlank() }.joinToString(" ")
-        } else {
-            trimmed
+        val terms = mutableListOf(query.trim())
+        language?.trim()?.lowercase()?.takeIf { it.isNotBlank() && it != "all" }?.let {
+            terms += "language:$it"
         }
+        if (translatedOnly && terms.none { it.contains("language:translated", ignoreCase = true) }) {
+            terms += "language:translated"
+        }
+        return terms.filter { it.isNotBlank() }.joinToString(" ")
     }
 }
 

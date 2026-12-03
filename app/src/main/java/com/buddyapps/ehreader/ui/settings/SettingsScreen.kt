@@ -21,19 +21,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,9 +55,21 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val customDownloadFolder by viewModel.customDownloadFolder.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            viewModel.setCustomDownloadFolder(uri.toString())
+        }
+    }
     val loginStatus by viewModel.loginStatus.collectAsStateWithLifecycle()
-    val username by viewModel.username.collectAsStateWithLifecycle()
-    val password by viewModel.password.collectAsStateWithLifecycle()
+    val isWebLoginOpen by viewModel.isWebLoginOpen.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val loginError by viewModel.loginError.collectAsStateWithLifecycle()
     val isLoggingIn by viewModel.isLoggingIn.collectAsStateWithLifecycle()
@@ -102,21 +116,7 @@ fun SettingsScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        OutlinedTextField(
-                            value = username,
-                            onValueChange = viewModel::onUsernameChange,
-                            label = { Text(stringResource(R.string.settings_username)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        )
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = viewModel::onPasswordChange,
-                            label = { Text(stringResource(R.string.settings_password)) },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        )
+                        Text(stringResource(R.string.settings_login_web_instructions), style = MaterialTheme.typography.bodyMedium)
                         Text(
                             text = stringResource(
                                 if (loginStatus.isLoggedIn) R.string.settings_login_state_yes else R.string.settings_login_state_no
@@ -155,7 +155,7 @@ fun SettingsScreen(
                             )
                         }
                         Button(
-                            onClick = viewModel::login,
+                            onClick = viewModel::startWebLogin,
                             enabled = !isLoggingIn,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
@@ -167,6 +167,18 @@ fun SettingsScreen(
                             } else {
                                 Text(stringResource(R.string.settings_login))
                             }
+                        }
+                        if (isWebLoginOpen) {
+                            LoginWebView()
+                            OutlinedButton(
+                                onClick = { viewModel.completeWebLogin(readLoginCookiesFromWebView()) },
+                                enabled = !isLoggingIn,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) { Text(stringResource(R.string.settings_login_verify)) }
+                            OutlinedButton(
+                                onClick = viewModel::cancelWebLogin,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) { Text(stringResource(R.string.settings_login_cancel)) }
                         }
                         if (loginStatus.isLoggedIn) {
                             OutlinedButton(
@@ -199,6 +211,32 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp)
                 )
+            }
+
+            item {
+                SectionTitle(stringResource(R.string.settings_download_folder_title))
+                Text(
+                    text = stringResource(
+                        if (customDownloadFolder.isNullOrBlank()) R.string.settings_download_folder_default
+                        else R.string.settings_download_folder_custom
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = { folderPicker.launch(null) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Text(stringResource(R.string.settings_download_folder_choose))
+                }
+                if (!customDownloadFolder.isNullOrBlank()) {
+                    OutlinedButton(
+                        onClick = { viewModel.setCustomDownloadFolder(null) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text(stringResource(R.string.settings_download_folder_reset))
+                    }
+                }
             }
 
             item {

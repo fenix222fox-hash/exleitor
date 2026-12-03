@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +44,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -71,6 +75,8 @@ fun SearchScreen(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val translatedOnly by viewModel.translatedOnly.collectAsStateWithLifecycle()
+    val language by viewModel.language.collectAsStateWithLifecycle()
+    var languageMenuOpen by remember { mutableStateOf(false) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isLoadingMore by viewModel.isLoadingMore.collectAsStateWithLifecycle()
     val endReached by viewModel.endReached.collectAsStateWithLifecycle()
@@ -161,6 +167,54 @@ fun SearchScreen(
                         label = { Text(stringResource(R.string.filter_translated)) },
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
+                }
+                item {
+                    Box {
+                        FilterChip(
+                            selected = language != null,
+                            onClick = { languageMenuOpen = true },
+                            label = {
+                                Text(stringResource(
+                                    when (language) {
+                                        "english" -> R.string.language_english
+                                        "japanese" -> R.string.language_japanese
+                                        "portuguese" -> R.string.language_portuguese
+                                        "spanish" -> R.string.language_spanish
+                                        "chinese" -> R.string.language_chinese
+                                        "korean" -> R.string.language_korean
+                                        "french" -> R.string.language_french
+                                        "german" -> R.string.language_german
+                                        else -> R.string.filter_language_all
+                                    }
+                                ))
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
+                        DropdownMenu(
+                            expanded = languageMenuOpen,
+                            onDismissRequest = { languageMenuOpen = false }
+                        ) {
+                            listOf(
+                                null to R.string.filter_language_all,
+                                "english" to R.string.language_english,
+                                "japanese" to R.string.language_japanese,
+                                "portuguese" to R.string.language_portuguese,
+                                "spanish" to R.string.language_spanish,
+                                "chinese" to R.string.language_chinese,
+                                "korean" to R.string.language_korean,
+                                "french" to R.string.language_french,
+                                "german" to R.string.language_german
+                            ).forEach { (code, labelRes) ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(labelRes)) },
+                                    onClick = {
+                                        languageMenuOpen = false
+                                        viewModel.setLanguage(code)
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
                 lazyItems(EhCategory.entries, key = { it.name }) { category ->
                     FilterChip(

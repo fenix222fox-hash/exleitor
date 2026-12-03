@@ -100,3 +100,24 @@ Ordem executada, com `assembleDebug` após cada item. A suite `./gradlew test` p
 - `app/build.gradle.kts`: versão 1.0.2, `versionCode = 3`.
 - Nenhuma dependência nova foi necessária.
 - `./gradlew testDebugUnitTest assembleDebug assembleRelease` passa; `apksigner verify` confirma a assinatura do APK da 1.0.2.
+
+
+# Login, pasta de downloads e idioma — 1.0.3
+
+- `ui/settings/LoginWebView.kt`: tela de login incorporada em WebView do Android para usar o formulário oficial; os cookies são lidos ao pedir verificação, sem ponte JavaScript e sem copiar senha para o app.
+- `data/network/PersistentCookieJar.kt` e `AuthRepository.kt`: importa somente cookies de sessão permitidos, mantém no armazenamento criptografado do app e valida a sessão no E-Hentai; informa falha quando o site não autenticou.
+- `ui/settings/SettingsScreen.kt` e `SettingsViewModel.kt`: remove os campos locais de usuário/senha, oferece login pelo site e escolha de pasta através do seletor de diretórios do Android com permissão persistente.
+- `data/settings/SettingsRepository.kt`: salva a URI SAF selecionada.
+- `data/repository/LibraryRepository.kt` e `data/download/GalleryDownloadWorker.kt`: cria diretórios/arquivos no destino SAF ou usa a pasta padrão privada; verifica, lê no leitor e exclui downloads por URI.
+- `ui/reader/ZoomablePage.kt`: carrega imagens locais `content://` via URI, mantendo suporte aos caminhos `File` das versões existentes.
+- `domain/model/Models.kt`, `ui/search/SearchViewModel.kt` e `SearchScreen.kt`: inclui seleção de idioma integrada à consulta e recomposição da lista; mantém o filtro de traduzidos.
+- `strings.xml`, `libs.versions.toml` e `app/build.gradle.kts`: novos textos, dependência AndroidX DocumentFile e versão 1.0.3 (código 4).
+- Testes novos cobrem geração de consultas de idioma e filtragem dos cookies importados; `testDebugUnitTest`, `assembleDebug` e `assembleRelease` passaram. A autenticação ao vivo requer login da conta no próprio dispositivo.
+
+
+# Ícone do launcher — 1.0.4
+
+- `app/src/main/res/drawable-nodpi/ic_launcher_art.jpg`: imagem enviada pelo usuário, recortada para remover a marca d'água fora do ícone.
+- `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` e `ic_launcher_round.xml`: usam a nova arte no ícone adaptativo padrão e redondo.
+- `app/src/main/res/drawable/ic_launcher_background.xml`: fundo branco que acompanha a arte.
+- `app/build.gradle.kts`: versão 1.0.4, código 5.

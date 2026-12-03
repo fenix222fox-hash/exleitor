@@ -33,6 +33,9 @@ class SearchViewModel @Inject constructor(
     private val _translatedOnly = MutableStateFlow(false)
     val translatedOnly: StateFlow<Boolean> = _translatedOnly.asStateFlow()
 
+    private val _language = MutableStateFlow<String?>(null)
+    val language: StateFlow<String?> = _language.asStateFlow()
+
     private val _state = MutableStateFlow<UiState<List<GallerySummary>>>(UiState.Loading)
     val state: StateFlow<UiState<List<GallerySummary>>> = _state.asStateFlow()
 
@@ -78,6 +81,11 @@ class SearchViewModel @Inject constructor(
         load(refresh = true)
     }
 
+    fun setLanguage(value: String?) {
+        _language.value = value
+        load(refresh = true)
+    }
+
     fun submit() = load(refresh = true)
 
     fun retry() = load(refresh = true)
@@ -90,7 +98,8 @@ class SearchViewModel @Inject constructor(
     private fun currentFilter(): SearchFilter = SearchFilter(
         query = _query.value,
         categories = _categories.value,
-        translatedOnly = _translatedOnly.value
+        translatedOnly = _translatedOnly.value,
+        language = _language.value
     )
 
     private fun setCountdown(seconds: Int?) {

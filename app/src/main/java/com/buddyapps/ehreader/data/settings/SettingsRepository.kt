@@ -44,6 +44,13 @@ class SettingsRepository @Inject constructor(
 
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+    private val _customDownloadFolder = MutableStateFlow(prefs.getString(KEY_DOWNLOAD_TREE_URI, null))
+    val customDownloadFolder: StateFlow<String?> = _customDownloadFolder.asStateFlow()
+
+    fun setCustomDownloadFolder(uri: String?) {
+        prefs.edit().putString(KEY_DOWNLOAD_TREE_URI, uri).apply()
+        _customDownloadFolder.value = uri
+    }
 
     private fun loadSettings(): AppSettings {
         val site = prefs.getString(KEY_SOURCE_SITE, null)
@@ -127,6 +134,7 @@ class SettingsRepository @Inject constructor(
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_IMAGE_QUALITY = "image_quality"
         private const val KEY_READING_MODE = "reading_mode"
+        private const val KEY_DOWNLOAD_TREE_URI = "download_tree_uri"
         private const val KEY_USERNAME = "eh_username"
         private const val KEY_PASSWORD = "eh_password"
     }

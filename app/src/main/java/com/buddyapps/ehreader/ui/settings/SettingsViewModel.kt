@@ -30,6 +30,9 @@ class SettingsViewModel @Inject constructor(
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
     val loginStatus: StateFlow<LoginStatus> = authRepository.loginStatus
+    val customDownloadFolder: StateFlow<String?> = settingsRepository.customDownloadFolder
+
+    fun setCustomDownloadFolder(uri: String?) = settingsRepository.setCustomDownloadFolder(uri)
 
     private val _username = MutableStateFlow(settingsRepository.getCredentials().username)
     val username: StateFlow<String> = _username.asStateFlow()
@@ -45,6 +48,37 @@ class SettingsViewModel @Inject constructor(
 
     private val _isLoggingIn = MutableStateFlow(false)
     val isLoggingIn: StateFlow<Boolean> = _isLoggingIn.asStateFlow()
+
+    private val _isWebLoginOpen = MutableStateFlow(false)
+    val isWebLoginOpen: StateFlow<Boolean> = _isWebLoginOpen.asStateFlow()
+
+    fun startWebLogin() {
+        _loginError.value = null
+        _isWebLoginOpen.value = true
+    }
+
+    fun cancelWebLogin() {
+        _isWebLoginOpen.value = false
+    }
+
+    fun completeWebLogin(cookies: Map<String, String>) {
+        if (_isLoggingIn.value) return
+        _isLoggingIn.value = true
+        _loginError.value = null
+        viewModelScope.launch {
+            try {
+                when (val result = authRepository.completeBrowserLogin(cookies)) {
+                    is LoginResult.Success -> {
+                        _isWebLoginOpen.value = false
+                        _message.value = R.string.settings_login_success
+                    }
+                    is LoginResult.Failure -> _loginError.value = result.message
+                }
+            } finally {
+                _isLoggingIn.value = false
+            }
+        }
+    }
 
     init {
         authRepository.refreshStatus()

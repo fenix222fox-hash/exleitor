@@ -24,8 +24,8 @@ android {
         applicationId = "com.buddyapps.ehreader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 5
+        versionName = "1.0.4"
     }
 
     signingConfigs {
@@ -109,6 +109,7 @@ dependencies {
 
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.security.crypto)
+    implementation(libs.androidx.documentfile)
 
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)

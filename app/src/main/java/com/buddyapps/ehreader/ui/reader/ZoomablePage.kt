@@ -20,6 +20,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import android.net.Uri
 import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.buddyapps.ehreader.R
@@ -127,8 +128,9 @@ fun ZoomablePage(
             ),
         contentAlignment = Alignment.Center
     ) {
-        val imageModel = page.localFilePath?.let(::File)
-            ?: page.resolvedImageUrl
+        val imageModel = page.localFilePath?.let { path ->
+            if (path.startsWith("content://")) Uri.parse(path) else File(path)
+        } ?: page.resolvedImageUrl
             ?: page.thumbnailUrl
         AsyncImage(
             model = imageModel,

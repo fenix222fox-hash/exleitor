@@ -10,6 +10,19 @@ import okhttp3.HttpUrl
 import javax.inject.Inject
 import javax.inject.Singleton
 
+object BrowserAuthCookieParser {
+    private val allowedNames = setOf("ipb_member_id", "ipb_pass_hash", "igneous", "ipb_session_id", "sk")
+
+    fun parse(headers: Map<String, String>): Map<String, String> = headers.values.asSequence()
+        .flatMap { it.split(';').asSequence() }
+        .mapNotNull { part ->
+            val split = part.trim().split('=', limit = 2)
+            if (split.size == 2) split[0].trim() to split[1].trim() else null
+        }
+        .filter { (name, value) -> name in allowedNames && value.isNotBlank() && value != "deleted" }
+        .toMap()
+}
+
 @Serializable
 private data class StoredCookie(
     val name: String,
@@ -123,6 +136,26 @@ class PersistentCookieJar @Inject constructor(
         }
     }
 
+    fun importBrowserCookies(cookieHeaders: Map<String, String>) {
+        val collected = BrowserAuthCookieParser.parse(cookieHeaders)
+        synchronized(lock) {
+            val expires = System.currentTimeMillis() + BROWSER_COOKIE_LIFETIME_MS
+            collected.forEach { (name, value) ->
+                val domain = if (name == "igneous") "exhentai.org" else "e-hentai.org"
+                val cookie = Cookie.Builder()
+                    .name(name)
+                    .value(value)
+                    .domain(domain)
+                    .path("/")
+                    .expiresAt(expires)
+                    .secure()
+                    .build()
+                cookiesByKey[cookieKey(cookie)] = cookie
+            }
+            persistToPrefs()
+        }
+    }
+
     fun hasValidAuthCookies(): Boolean {
         synchronized(lock) {
             val memberId = getCookieValue("ipb_member_id")
@@ -190,5 +223,7 @@ class PersistentCookieJar @Inject constructor(
 
     companion object {
         private const val KEY_COOKIES_JSON = "persisted_cookies_json"
+        private const val BROWSER_COOKIE_LIFETIME_MS = 30L * 24L * 60L * 60L * 1000L
+
     }
 }

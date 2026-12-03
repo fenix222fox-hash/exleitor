@@ -2,6 +2,10 @@ package com.buddyapps.ehreader.data.repository
 
 import android.content.Context
 import android.os.Environment
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import com.buddyapps.ehreader.data.settings.SettingsRepository
+import java.io.OutputStream
 import com.buddyapps.ehreader.data.local.DownloadEntity
 import com.buddyapps.ehreader.data.local.DownloadedPageEntity
 import com.buddyapps.ehreader.data.local.GalleryEntity
@@ -25,7 +29,8 @@ import javax.inject.Singleton
 @Singleton
 class LibraryRepository @Inject constructor(
     private val dao: LibraryDao,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val settingsRepository: SettingsRepository
 ) {
 
     fun observeFavorites(): Flow<List<GallerySummary>> =
@@ -86,8 +91,7 @@ class LibraryRepository @Inject constructor(
 
     suspend fun getOfflinePages(gid: Long): List<GalleryPage> {
         return dao.getDownloadedPages(gid).mapNotNull { entity ->
-            val file = File(entity.localPath)
-            if (file.exists() && file.length() > 0L) {
+            if (isDownloadedPageAvailable(entity.localPath)) {
                 GalleryPage(
                     pageNumber = entity.pageNumber,
                     viewerUrl = entity.viewerUrl,
@@ -104,14 +108,22 @@ class LibraryRepository @Inject constructor(
 
     suspend fun getOfflinePageMap(gid: Long): Map<Int, String> {
         return dao.getDownloadedPages(gid)
-            .filter { File(it.localPath).let { f -> f.exists() && f.length() > 0L } }
+            .filter { isDownloadedPageAvailable(it.localPath) }
             .associate { it.pageNumber to it.localPath }
     }
 
     suspend fun deleteDownload(gid: Long) = withContext(Dispatchers.IO) {
+        dao.getDownloadedPages(gid).filter { it.localPath.startsWith("content://") }.forEach { page ->
+            runCatching { DocumentFile.fromSingleUri(context, Uri.parse(page.localPath))?.delete() }
+        }
         dao.deleteDownloadedPages(gid)
         dao.deleteDownload(gid)
         File(downloadsRoot(), gid.toString()).deleteRecursively()
+        settingsRepository.customDownloadFolder.value?.let { raw ->
+            runCatching {
+                DocumentFile.fromTreeUri(context, Uri.parse(raw))?.findFile(gid.toString())?.delete()
+            }
+        }
         // Remove também o diretório legado, usado pelas versões anteriores.
         File(File(context.filesDir, "downloads"), gid.toString()).deleteRecursively()
     }
@@ -129,6 +141,40 @@ class LibraryRepository @Inject constructor(
             context.filesDir
         }
         return File(base, "downloads")
+    }
+
+    data class DownloadOutput(val localPath: String, val stream: OutputStream)
+
+    fun isDownloadedPageAvailable(path: String): Boolean {
+        if (path.startsWith("content://")) {
+            return runCatching {
+                val file = DocumentFile.fromSingleUri(context, Uri.parse(path))
+                file?.exists() == true && (file.length() > 0L || context.contentResolver.openInputStream(Uri.parse(path))?.use { it.read() >= 0 } == true)
+            }.getOrDefault(false)
+        }
+        val file = File(path)
+        return file.exists() && file.length() > 0L
+    }
+
+    fun openDownloadOutput(gid: Long, pageNumber: Int, extension: String): DownloadOutput {
+        val name = "page_${pageNumber.toString().padStart(4, '0')}.$extension"
+        val treeUri = settingsRepository.customDownloadFolder.value?.let(Uri::parse)
+        if (treeUri != null) {
+            val tree = DocumentFile.fromTreeUri(context, treeUri)
+                ?: throw IllegalStateException("A pasta personalizada não está mais disponível")
+            val galleryDir = tree.findFile(gid.toString()) ?: tree.createDirectory(gid.toString())
+                ?: throw IllegalStateException("Não foi possível criar a pasta da galeria")
+            galleryDir.findFile(name)?.delete()
+            val target = galleryDir.createFile("image/$extension", name)
+                ?: throw IllegalStateException("Não foi possível criar o arquivo da página")
+            val stream = context.contentResolver.openOutputStream(target.uri, "wt")
+                ?: throw IllegalStateException("Não foi possível abrir o arquivo de destino")
+            return DownloadOutput(target.uri.toString(), stream)
+        }
+
+        val dir = getGalleryDownloadDir(gid)
+        val target = File(dir, name)
+        return DownloadOutput(target.absolutePath, target.outputStream())
     }
 
     fun getGalleryDownloadDir(gid: Long): File {
