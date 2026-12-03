@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
+import android.util.Log
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,17 +31,17 @@ class SettingsRepository @Inject constructor(
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val securePrefs: SharedPreferences by lazy {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            context,
-            ENCRYPTED_PREFS_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
+    private val securePrefs: SharedPreferences? by lazy {
+        runCatching {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                context, ENCRYPTED_PREFS_NAME, masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        }.onFailure { Log.e("SettingsRepository", "Encrypted preferences unavailable; credentials remain inaccessible", it) }.getOrNull()
     }
 
     private val _settings = MutableStateFlow(loadSettings())
@@ -48,6 +49,7 @@ class SettingsRepository @Inject constructor(
     private val _savedSearches = MutableStateFlow(readSavedSearches())
     val savedSearches: StateFlow<List<String>> = _savedSearches.asStateFlow()
 
+    @Synchronized
     fun saveSearch(query: String) {
         val normalized = query.trim()
         if (normalized.isBlank()) return
@@ -56,16 +58,23 @@ class SettingsRepository @Inject constructor(
         _savedSearches.value = updated
     }
 
+    @Synchronized
     fun removeSavedSearch(query: String) {
         val updated = _savedSearches.value.filterNot { it == query }
         prefs.edit().putString(KEY_SAVED_SEARCHES, JSONArray(updated).toString()).apply()
         _savedSearches.value = updated
     }
 
-    private fun readSavedSearches(): List<String> = runCatching {
-        val json = JSONArray(prefs.getString(KEY_SAVED_SEARCHES, "[]"))
-        List(json.length()) { json.getString(it) }
-    }.getOrDefault(emptyList())
+    private fun readSavedSearches(): List<String> {
+        val json = runCatching { JSONArray(prefs.getString(KEY_SAVED_SEARCHES, "[]")) }.getOrNull() ?: return emptyList()
+        return buildList {
+            for (index in 0 until json.length()) {
+                val value = runCatching { json.optString(index).trim() }.getOrDefault("")
+                if (value.isNotBlank() && none { it.equals(value, ignoreCase = true) }) add(value)
+                if (size == 10) break
+            }
+        }
+    }
 
     private val _customDownloadFolder = MutableStateFlow(prefs.getString(KEY_DOWNLOAD_TREE_URI, null))
     val customDownloadFolder: StateFlow<String?> = _customDownloadFolder.asStateFlow()
@@ -101,10 +110,10 @@ class SettingsRepository @Inject constructor(
             themeMode = mode,
             imageQuality = quality,
             readingMode = readingMode,
-            readerBrightness = prefs.getFloat(KEY_BRIGHTNESS, -1f),
-            imageSaturation = prefs.getFloat(KEY_SATURATION, 1f),
-            imageContrast = prefs.getFloat(KEY_CONTRAST, 1f),
-            autoScrollSeconds = prefs.getInt(KEY_AUTO_SCROLL, 0),
+            readerBrightness = prefs.getFloat(KEY_BRIGHTNESS, -1f).coerceIn(-1f, 1f),
+            imageSaturation = prefs.getFloat(KEY_SATURATION, 1f).coerceIn(0f, 2f),
+            imageContrast = prefs.getFloat(KEY_CONTRAST, 1f).coerceIn(0.5f, 1.5f),
+            autoScrollSeconds = prefs.getInt(KEY_AUTO_SCROLL, 0).coerceIn(0, 60),
             lockRotation = prefs.getBoolean(KEY_LOCK_ROTATION, false),
             notifyDownloadComplete = prefs.getBoolean(KEY_NOTIFY_COMPLETE, true),
             notifyDownloadFailure = prefs.getBoolean(KEY_NOTIFY_FAILURE, true),
@@ -149,6 +158,7 @@ class SettingsRepository @Inject constructor(
     fun updateNotifyUpdates(value: Boolean) = updateSetting(KEY_NOTIFY_UPDATES, value) { it.copy(notifyUpdates = value) }
     fun updateInterfaceLanguage(value: String) = updateSetting(KEY_INTERFACE_LANGUAGE, value) { it.copy(interfaceLanguage = value) }
 
+    @Synchronized
     private fun <T> updateSetting(key: String, value: T, update: (AppSettings) -> AppSettings) {
         val editor = prefs.edit()
         when (value) {
@@ -156,32 +166,29 @@ class SettingsRepository @Inject constructor(
             is Int -> editor.putInt(key, value)
             is Boolean -> editor.putBoolean(key, value)
             is String -> editor.putString(key, value)
+            else -> { Log.w("SettingsRepository", "Unsupported setting value type for $key"); return }
         }
         editor.apply()
         _settings.value = update(_settings.value)
     }
 
-    fun getEncryptedPrefs(): SharedPreferences = securePrefs
+    fun getEncryptedPrefs(): SharedPreferences? = securePrefs
 
     fun saveCredentials(username: String, password: String) {
-        securePrefs.edit()
-            .putString(KEY_USERNAME, username)
-            .putString(KEY_PASSWORD, password)
-            .apply()
+        val encrypted = securePrefs ?: return
+        encrypted.edit().putString(KEY_USERNAME, username).putString(KEY_PASSWORD, password).apply()
     }
 
     fun getCredentials(): StoredCredentials {
-        return StoredCredentials(
-            username = securePrefs.getString(KEY_USERNAME, "").orEmpty(),
-            password = securePrefs.getString(KEY_PASSWORD, "").orEmpty()
-        )
+        val encrypted = securePrefs ?: return StoredCredentials("", "")
+        return runCatching {
+            StoredCredentials(encrypted.getString(KEY_USERNAME, "").orEmpty(), encrypted.getString(KEY_PASSWORD, "").orEmpty())
+        }.onFailure { Log.e("SettingsRepository", "Unable to read encrypted credentials", it) }
+            .getOrDefault(StoredCredentials("", ""))
     }
 
     fun clearCredentials() {
-        securePrefs.edit()
-            .remove(KEY_USERNAME)
-            .remove(KEY_PASSWORD)
-            .apply()
+        securePrefs?.edit()?.remove(KEY_USERNAME)?.remove(KEY_PASSWORD)?.apply()
     }
 
     companion object {

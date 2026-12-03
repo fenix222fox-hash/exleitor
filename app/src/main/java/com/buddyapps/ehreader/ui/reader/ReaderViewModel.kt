@@ -6,9 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.buddyapps.ehreader.data.source.EHentaiSource
 import com.buddyapps.ehreader.data.repository.LibraryRepository
 import com.buddyapps.ehreader.data.settings.SettingsRepository
-import com.buddyapps.ehreader.domain.model.EhCategory
 import com.buddyapps.ehreader.domain.model.GalleryPage
-import com.buddyapps.ehreader.domain.model.GallerySummary
 import com.buddyapps.ehreader.domain.model.ReadingMode
 import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceException
@@ -45,7 +43,6 @@ class ReaderViewModel @Inject constructor(
 
     private val gid: Long = checkNotNull(savedStateHandle.get<Long>("gid"))
     private val token: String = checkNotNull(savedStateHandle.get<String>("token"))
-    private val title: String = savedStateHandle.get<String>("title").orEmpty()
     private val startPage: Int = savedStateHandle.get<Int>("startPage") ?: 1
     private val knownPageCount: Int = savedStateHandle.get<Int>("pageCount") ?: 0
     private val offlineOnly: Boolean = savedStateHandle.get<Boolean>("offlineOnly") ?: false
@@ -66,6 +63,7 @@ class ReaderViewModel @Inject constructor(
     private var hasMore = true
     private var failedChunkIndex: Int? = null
     private var chunkJob: Job? = null
+    private var pendingChunkIndex: Int? = null
     private var progressJob: Job? = null
 
     private val rateLimit = RateLimitController(
@@ -89,7 +87,9 @@ class ReaderViewModel @Inject constructor(
                 totalPages = maxOf(knownPageCount, offline.size),
                 readingMode = settings.settings.value.readingMode,
                 pages = sortedPages(),
-                state = if (offlineComplete || offlineOnly && offline.isNotEmpty()) UiState.Success(sortedPages()) else if (offlineOnly) UiState.Empty else UiState.Loading,
+                state = if (offlineOnly && knownPageCount > offline.size) {
+                    UiState.Error(SourceError.Unknown("Algumas páginas baixadas não estão disponíveis neste dispositivo."))
+                } else if (offlineComplete || offlineOnly && offline.isNotEmpty()) UiState.Success(sortedPages()) else if (offlineOnly) UiState.Empty else UiState.Loading,
                 endReached = offlineComplete || offlineOnly
             )
             if (!offlineComplete && !offlineOnly) loadChunk(0)
@@ -112,7 +112,7 @@ class ReaderViewModel @Inject constructor(
 
         progressJob?.cancel()
         progressJob = viewModelScope.launch {
-            runCatching { library.saveProgress(progressSummary(), safePage) }
+            runCatching { library.updateProgressOnly(gid, safePage) }
         }
 
         requestPagesAroundCurrent(safePage)
@@ -143,6 +143,9 @@ class ReaderViewModel @Inject constructor(
             }
         }
     }
+
+    fun setReaderBrightness(value: Float) = settings.updateReaderBrightness(value)
+    fun setAutoScrollSeconds(value: Int) = settings.updateAutoScrollSeconds(value)
 
     fun setReadingMode(mode: ReadingMode) {
         settings.updateReadingMode(mode)
@@ -189,12 +192,19 @@ class ReaderViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(endReached = true)
             return
         }
-        if (_uiState.value.isLoadingMore) return
+        if (_uiState.value.isLoadingMore) {
+            pendingChunkIndex = chunkIndex
+            return
+        }
         loadChunk(chunkIndex)
     }
 
     private fun loadChunk(chunkIndex: Int) {
-        if (chunkJob?.isActive == true) return
+        if (chunkIndex < 0 || chunkIndex in loadedChunks || !hasMore) return
+        if (chunkJob?.isActive == true) {
+            pendingChunkIndex = chunkIndex
+            return
+        }
         chunkJob = viewModelScope.launch {
             val hasExistingPages = loadedPages.isNotEmpty()
             _uiState.value = _uiState.value.copy(
@@ -244,6 +254,11 @@ class ReaderViewModel @Inject constructor(
                     state = UiState.Error(SourceError.Unknown(e.message.orEmpty())),
                     isLoadingMore = false
                 )
+            } finally {
+                chunkJob = null
+                val pending = pendingChunkIndex
+                pendingChunkIndex = null
+                if (pending != null && pending !in loadedChunks && hasMore) loadChunk(pending)
             }
         }
     }
@@ -261,18 +276,6 @@ class ReaderViewModel @Inject constructor(
 
     private fun sortedPages(): List<GalleryPage> = loadedPages.values.sortedBy { it.pageNumber }
 
-    private fun progressSummary(): GallerySummary = GallerySummary(
-        gid = gid,
-        token = token,
-        title = title,
-        coverUrl = "",
-        category = EhCategory.MISC,
-        uploader = "",
-        rating = 0f,
-        pageCount = knownPageCount,
-        postedAt = "",
-        sourceSite = settings.settings.value.sourceSite
-    )
 
     private fun setCountdown(seconds: Int?) {
         val current = _uiState.value.state

@@ -3,9 +3,15 @@ package com.buddyapps.ehreader.data.download
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.app.PendingIntent
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.app.NotificationManagerCompat
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.buddyapps.ehreader.MainActivity
 import androidx.work.ForegroundInfo
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.data.settings.SettingsRepository
@@ -31,6 +37,12 @@ class DownloadNotificationHelper @Inject constructor(
             setShowBadge(false)
         }
         notificationManager?.createNotificationChannel(channel)
+        val completion = NotificationChannel(
+            COMPLETION_CHANNEL_ID,
+            context.getString(R.string.download_completion_channel_name),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply { description = context.getString(R.string.download_completion_channel_desc) }
+        notificationManager?.createNotificationChannel(completion)
     }
 
     fun createForegroundInfo(
@@ -70,6 +82,8 @@ class DownloadNotificationHelper @Inject constructor(
     fun notifyCompletion(gid: Long, title: String, success: Boolean) {
         if (success && !settingsRepository.shouldNotifyDownloadComplete()) return
         if (!success && !settingsRepository.shouldNotifyDownloadFailure()) return
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
         ensureChannel()
         val text = if (success) {
             context.getString(R.string.download_complete_notif)
@@ -81,21 +95,32 @@ class DownloadNotificationHelper @Inject constructor(
         } else {
             android.R.drawable.stat_notify_error
         }
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val openApp = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationIdFor(gid),
+            openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, COMPLETION_CHANNEL_ID)
             .setSmallIcon(icon)
             .setContentTitle(title)
             .setContentText(text)
+            .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .build()
         runCatching {
-            notificationManager?.notify(notificationIdFor(gid) + 10_000, notification)
+            notificationManager?.notify(-notificationIdFor(gid), notification)
         }
     }
 
     private fun notificationIdFor(gid: Long): Int =
-        1000 + (gid % 50_000).toInt()
+        if (gid in 1..Int.MAX_VALUE.toLong()) gid.toInt() else ((gid xor (gid ushr 32)).toInt() and Int.MAX_VALUE).coerceAtLeast(1)
 
     companion object {
         const val CHANNEL_ID = "eh_reader_downloads"
+        const val COMPLETION_CHANNEL_ID = "eh_reader_download_completions"
     }
 }

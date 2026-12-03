@@ -14,7 +14,7 @@ interface HentaiSource {
         cursor: String? = null
     ): PagedGalleryResult
 
-    suspend fun popular(): PagedGalleryResult
+    suspend fun popular(cursor: String? = null): PagedGalleryResult
 
     suspend fun gallery(
         gid: Long,

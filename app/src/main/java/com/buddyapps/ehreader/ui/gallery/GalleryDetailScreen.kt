@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -21,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -38,7 +44,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,15 +75,15 @@ fun GalleryDetailScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isFavorite by viewModel.isFavorite.collectAsStateWithLifecycle()
+    val downloaded by viewModel.download.collectAsStateWithLifecycle()
+    val downloadBytes by viewModel.downloadBytes.collectAsStateWithLifecycle()
+    val previews by viewModel.previewPages.collectAsStateWithLifecycle()
+    LaunchedEffect(downloaded?.downloadedPages, downloaded?.status) { viewModel.refreshDownloadBytes() }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    var messageRes by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        viewModel.messages.collect { messageRes = it }
-    }
-    val messageText = if (messageRes != 0) stringResource(messageRes) else ""
-    LaunchedEffect(messageText) {
-        if (messageText.isNotBlank()) snackbarHostState.showSnackbar(messageText)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(viewModel, context) {
+        viewModel.messages.collect { messageRes -> snackbarHostState.showSnackbar(context.getString(messageRes)) }
     }
 
     Scaffold(
@@ -134,6 +140,10 @@ fun GalleryDetailScreen(
                     },
                     onDownload = viewModel::download,
                     onFavorite = viewModel::toggleFavorite,
+                    downloadState = downloaded,
+                    downloadBytes = downloadBytes,
+                    previews = previews,
+                    onOpenPage = { page -> onOpenReader(detail.gid, detail.token, detail.title, page, detail.pageCount) },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope
                 )
@@ -142,7 +152,7 @@ fun GalleryDetailScreen(
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun DetailContent(
     detail: GalleryDetail,
@@ -150,6 +160,10 @@ private fun DetailContent(
     onOpen: () -> Unit,
     onDownload: () -> Unit,
     onFavorite: () -> Unit,
+    downloadState: com.buddyapps.ehreader.domain.model.DownloadedGallery?,
+    downloadBytes: Long,
+    previews: List<com.buddyapps.ehreader.domain.model.GalleryPage>,
+    onOpenPage: (Int) -> Unit,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope
 ) {
@@ -173,6 +187,7 @@ private fun DetailContent(
                 }
             }
 
+            var coverLoading by remember(detail.coverUrl) { mutableStateOf(true) }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.extraLarge,
@@ -182,8 +197,8 @@ private fun DetailContent(
             ) {
                 Box(
                     modifier = coverModifier.placeholderShimmer(
-                        visible = true,
-                        shape = RoundedCornerShape(28.dp),
+                        visible = coverLoading,
+                        shape = MaterialTheme.shapes.extraLarge,
                         color = MaterialTheme.colorScheme.surfaceVariant
                     )
                 ) {
@@ -191,86 +206,73 @@ private fun DetailContent(
                         model = detail.coverUrl,
                         contentDescription = stringResource(R.string.cd_cover, detail.title),
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        onLoading = { coverLoading = true },
+                        onSuccess = { coverLoading = false },
+                        onError = { coverLoading = false }
                     )
                 }
-            }
-        }
-
-        item {
-            val titleModifier = with(sharedTransitionScope) {
-                with(animatedVisibilityScope) {
-                    Modifier.fillMaxWidth().sharedElement(
-                        rememberSharedContentState(key = "title-${detail.gid}"),
-                        animatedVisibilityScope = this
-                    )
-                }
-            }
-            Text(
-                text = detail.title,
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = titleModifier
-            )
-            if (detail.subtitle.isNotBlank()) {
-                Text(
-                    text = detail.subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(
-                    onClick = {},
-                    enabled = false,
-                    label = { Text(detail.category.displayLabel()) }
-                )
-                AssistChip(
-                    onClick = {},
-                    enabled = false,
-                    label = { Text(stringResource(R.string.detail_pages, detail.pageCount)) }
-                )
-            }
-        }
-
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    DetailRow(R.string.detail_uploader, detail.uploader)
-                    DetailRow(R.string.detail_rating, stringResource(R.string.detail_rating_value, detail.rating, detail.ratingCount))
-                    DetailRow(R.string.detail_favorites_count, detail.favoriteCount.toString())
-                    DetailRow(R.string.detail_posted, detail.postedAt)
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val titleModifier = with(sharedTransitionScope) {
+                        with(animatedVisibilityScope) {
+                            Modifier.fillMaxWidth().sharedElement(
+                                rememberSharedContentState(key = "title-${detail.gid}"),
+                                animatedVisibilityScope = this
+                            )
+                        }
+                    }
+                    Text(detail.title, style = MaterialTheme.typography.titleLarge, modifier = titleModifier)
+                    if (detail.subtitle.isNotBlank()) Text(detail.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AssistChip(onClick = {}, enabled = false, label = { Text(detail.category.displayLabel(), style = MaterialTheme.typography.labelSmall) })
+                        Text(stringResource(R.string.detail_pages, detail.pageCount), style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.CenterVertically))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Star, contentDescription = stringResource(R.string.cd_rating), tint = MaterialTheme.colorScheme.tertiary)
+                            Text(stringResource(R.string.detail_rating_value, detail.rating, detail.ratingCount), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     DetailRow(R.string.detail_language, detail.language)
+                    DetailRow(R.string.detail_uploader, detail.uploader)
+                    DetailRow(R.string.detail_posted, detail.postedAt)
+                    DetailRow(R.string.detail_favorites_count, detail.favoriteCount.toString())
                     DetailRow(R.string.detail_file_size, detail.fileSize)
+                }
+            }
+        }
+
+        if (previews.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.detail_page_previews), style = MaterialTheme.typography.titleMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        lazyItems(previews.take(20), key = { it.pageNumber }) { page ->
+                            androidx.compose.material3.Surface(
+                                modifier = Modifier.size(width = 82.dp, height = 112.dp).clickable { onOpenPage(page.pageNumber) },
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                AsyncImage(model = page.thumbnailUrl, contentDescription = stringResource(R.string.reader_page_indicator, page.pageNumber, detail.pageCount), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            }
+                        }
+                    }
                 }
             }
         }
 
         if (detail.tags.isNotEmpty()) {
             item {
-                Text(
-                    text = stringResource(R.string.detail_tags),
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-            items(detail.tags, key = { it.fullTag }) { tag ->
-                AssistChip(
-                    onClick = {},
-                    enabled = false,
-                    label = { Text(tag.fullTag) },
-                    modifier = Modifier.heightIn(min = 40.dp)
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.detail_tags), style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        detail.tags.forEach { tag ->
+                            AssistChip(
+                                onClick = {}, enabled = false,
+                                label = { Text(tag.fullTag, style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.heightIn(min = 40.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -294,8 +296,20 @@ private fun DetailContent(
                         .weight(1f)
                         .heightIn(min = 48.dp)
                 ) {
-                    Text(stringResource(R.string.detail_download))
+                    Text(when (downloadState?.status) {
+                        com.buddyapps.ehreader.domain.model.DownloadStatus.DOWNLOADING,
+                        com.buddyapps.ehreader.domain.model.DownloadStatus.QUEUED -> stringResource(R.string.detail_downloading, downloadState.downloadedPages, downloadState.pageCount)
+                        com.buddyapps.ehreader.domain.model.DownloadStatus.COMPLETED -> stringResource(R.string.detail_downloaded_size, downloadBytes / (1024f * 1024f))
+                        com.buddyapps.ehreader.domain.model.DownloadStatus.PAUSED -> stringResource(R.string.detail_download_paused)
+                        else -> stringResource(R.string.detail_download)
+                    })
                 }
+            }
+            if (downloadState != null && downloadState.pageCount > 0) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { (downloadState.downloadedPages.toFloat() / downloadState.pageCount).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
             OutlinedButton(
                 onClick = onFavorite,
@@ -322,12 +336,12 @@ private fun DetailRow(labelRes: Int, value: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(labelRes),
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.weight(1f)
         )
     }

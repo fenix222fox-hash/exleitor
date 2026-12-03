@@ -15,6 +15,10 @@ import com.buddyapps.ehreader.domain.model.SearchFilter
 import com.buddyapps.ehreader.domain.source.HentaiSource
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
+import com.buddyapps.ehreader.domain.model.SourceError
+import com.buddyapps.ehreader.domain.model.SourceException
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -30,27 +34,39 @@ class NewGalleryNotificationWorker @AssistedInject constructor(
         if (!settings.settings.value.notifyUpdates) return@withContext Result.success()
         try {
             val latest = source.search(SearchFilter(), null).items.take(MAX_TRACKED)
-            if (latest.isEmpty()) return@withContext Result.retry()
+            if (latest.isEmpty()) return@withContext Result.success()
             val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val hadBaseline = prefs.contains(KEY_SEEN)
             val previous = runCatching {
                 val json = JSONArray(prefs.getString(KEY_SEEN, "[]"))
                 List(json.length()) { json.getLong(it) }.toSet()
             }.getOrDefault(emptySet())
-            val currentIds = latest.map { it.gid }.toSet()
-            if (prefs.contains(KEY_SEEN)) {
-                val newItems = latest.filter { it.gid !in previous }.take(MAX_NOTICE_ITEMS)
-                if (newItems.isNotEmpty()) showNotification(newItems.size, newItems.first().title)
+            if (!hadBaseline) {
+                prefs.edit().putString(KEY_SEEN, JSONArray(latest.map { it.gid }).toString()).apply()
+                return@withContext Result.success()
             }
-            prefs.edit().putString(KEY_SEEN, JSONArray(currentIds.toList()).toString()).apply()
+            val newItems = latest.filter { it.gid !in previous }
+            val notified = newItems.take(MAX_NOTICE_ITEMS)
+            if (notified.isNotEmpty() && showNotification(notified.size, notified.first().title)) {
+                val tracked = (previous + notified.map { it.gid }).toList().takeLast(MAX_TRACKED * 5)
+                prefs.edit().putString(KEY_SEEN, JSONArray(tracked).toString()).apply()
+            }
             Result.success()
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SourceException) {
+            if (e.error is SourceError.Offline || e.error is SourceError.Timeout || e.error is SourceError.RateLimited || e.error is SourceError.ServiceUnavailable) Result.retry() else Result.success()
+        } catch (e: IOException) {
             Result.retry()
+        } catch (_: Exception) {
+            Result.success()
         }
     }
 
-    private fun showNotification(count: Int, sampleTitle: String) {
-        if (Build.VERSION.SDK_INT >= 33 && applicationContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val manager = applicationContext.getSystemService(android.app.NotificationManager::class.java) ?: return
+    private fun showNotification(count: Int, sampleTitle: String): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 && applicationContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        if (!NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) return false
+        val manager = applicationContext.getSystemService(android.app.NotificationManager::class.java) ?: return false
         manager.createNotificationChannel(
             android.app.NotificationChannel(CHANNEL_ID, applicationContext.getString(R.string.new_gallery_channel), android.app.NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = applicationContext.getString(R.string.new_gallery_channel_desc)
@@ -59,11 +75,13 @@ class NewGalleryNotificationWorker @AssistedInject constructor(
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_search)
             .setContentTitle(applicationContext.getString(R.string.new_gallery_notification_title))
-            .setContentText(applicationContext.getString(R.string.new_gallery_notification_text, count))
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$sampleTitle (+${count - 1})"))
+            .setContentText(if (count == 1) applicationContext.getString(R.string.new_gallery_notification_single, sampleTitle) else applicationContext.getString(R.string.new_gallery_notification_text, count))
             .setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, notification) }
+        return runCatching {
+            NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, notification)
+            true
+        }.getOrDefault(false)
     }
 
     companion object {

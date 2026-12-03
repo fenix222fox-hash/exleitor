@@ -57,6 +57,8 @@
     <!-- Leitor -->
     <string name="reader_page_indicator">Página %1$d de %2$d</string>
     <string name="reader_empty">Esta galeria ainda não tem páginas disponíveis.</string>
+    <string name="reader_page_not_downloaded">Página não baixada</string>
+    <string name="reader_back_to_downloads">Voltar aos downloads</string>
     <string name="reading_horizontal">Horizontal</string>
     <string name="reading_vertical">Contínuo</string>
 
@@ -140,7 +142,10 @@
     <string name="quality_standard">Padrão</string>
     <string name="quality_original">Original</string>
     <string name="settings_reading_title">Leitor avançado</string>
-    <string name="settings_brightness">Brilho próprio: %1$d%% (−100 usa o brilho do sistema)</string>
+    <string name="settings_brightness">Brilho</string>
+    <string name="settings_brightness_system">Brilho: Sistema</string>
+    <string name="settings_brightness_value">Brilho: %1$d%%</string>
+    <string name="settings_storage_available">Espaço disponível: %1$.0f MB</string>
     <string name="settings_saturation">Saturação: %1$.1f</string>
     <string name="settings_contrast">Contraste: %1$.1f</string>
     <string name="settings_autoscroll">Rolagem automática: %1$d segundos por página (0 desativada)</string>
@@ -159,6 +164,7 @@
     <string name="new_gallery_channel">Novas galerias</string>
     <string name="new_gallery_channel_desc">Avisos periódicos de galerias publicadas recentemente</string>
     <string name="new_gallery_notification_title">Novas galerias disponíveis</string>
+    <string name="new_gallery_notification_single">Nova galeria: %1$s</string>
     <string name="new_gallery_notification_text">%1$d novas galerias encontradas</string>
     <string name="settings_backup_title">Backup e restauração</string>
     <string name="settings_backup_desc">Exporta favoritos, histórico e preferências em JSON. Guarde o arquivo em outro dispositivo ou serviço de nuvem.</string>
@@ -201,6 +207,8 @@
     <string name="cd_delete_download">Excluir download</string>
 
     <!-- Notificações de download -->
+    <string name="download_completion_channel_name">Downloads concluídos</string>
+    <string name="download_completion_channel_desc">Avisos de sucesso e falha nos downloads</string>
     <string name="download_channel_name">Downloads de galerias</string>
     <string name="download_channel_desc">Mostra o progresso dos downloads para leitura offline</string>
     <string name="download_preparing">Preparando download…</string>
@@ -219,4 +227,18 @@
     <string name="search_save">Salvar busca</string>
     <string name="search_saved">Buscas salvas</string>
     <string name="search_remove_saved">Remover busca %1$s</string>
+    <string name="library_select_all">Selecionar tudo</string>
+    <string name="library_columns">%1$d colunas</string>
+    <string name="search_clear_all">Limpar tudo</string>
+    <string name="search_advanced_filters_active">Filtros avançados</string>
+    <string name="search_date_no_results">Nenhuma galeria encontrada nesse período. Ajuste as datas ou limpe o filtro.</string>
+    <string name="detail_downloading">Baixando %1$d de %2$d páginas</string>
+    <string name="detail_downloaded_size">Baixado · %1$.1f MB</string>
+    <string name="detail_download_paused">Download pausado</string>
+    <string name="detail_page_previews">Prévia das páginas</string>
+    <string name="reader_brightness">Brilho: %1$s</string>
+    <string name="reader_autoscroll_on">Rolagem automática: ligada</string>
+    <string name="reader_autoscroll_off">Rolagem automática: desligada</string>
+    <string name="cd_close">Fechar</string>
+    <string name="download_item_percent">%1$d%%</string>
 </resources>

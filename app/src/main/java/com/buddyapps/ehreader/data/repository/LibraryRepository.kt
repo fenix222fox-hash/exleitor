@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -54,47 +55,29 @@ class LibraryRepository @Inject constructor(
     suspend fun getLastReadPage(gid: Long): Int =
         dao.getGallery(gid)?.lastReadPage ?: 1
 
-    suspend fun toggleFavorite(detail: GalleryDetail): Boolean {
-        val existing = dao.getGallery(detail.gid)
-        val newFav = !(existing?.isFavorite ?: false)
-        val now = System.currentTimeMillis()
-        if (existing == null) {
-            dao.upsertGallery(
-                detail.toEntity(
-                    isFavorite = newFav,
-                    favoritedAt = if (newFav) now else 0L
-                )
-            )
-        } else {
-            dao.updateFavorite(detail.gid, newFav, if (newFav) now else 0L)
-        }
-        return newFav
+    suspend fun toggleFavorite(detail: GalleryDetail): Boolean =
+        dao.toggleFavoriteAtomically(detail.toEntity(), System.currentTimeMillis())
+
+    suspend fun saveProgress(detail: GalleryDetail, page: Int) {
+        dao.saveProgressAtomically(detail.toEntity(), page, System.currentTimeMillis())
     }
 
     suspend fun saveProgress(summary: GallerySummary, page: Int) {
-        val existing = dao.getGallery(summary.gid)
-        val now = System.currentTimeMillis()
-        if (existing == null) {
-            dao.upsertGallery(
-                summary.toEntity(lastReadPage = page, lastReadAt = now)
-            )
-        } else {
-            dao.updateReadingProgress(summary.gid, page, now)
-        }
+        dao.saveProgressAtomically(summary.toEntity(), page, System.currentTimeMillis())
     }
 
     suspend fun updateProgressOnly(gid: Long, page: Int) {
-        if (dao.getGallery(gid) != null) {
-            dao.updateReadingProgress(gid, page, System.currentTimeMillis())
-        }
+        dao.updateReadingProgress(gid, page, System.currentTimeMillis())
     }
 
     suspend fun removeFavorite(gid: Long) {
         dao.updateFavorite(gid, false, 0L)
+        dao.deleteGalleryIfUnreferenced(gid)
     }
 
     suspend fun removeFromHistory(gid: Long) {
         dao.clearReadingHistory(gid)
+        dao.deleteGalleryIfUnreferenced(gid)
     }
 
     suspend fun getOfflinePages(gid: Long): List<GalleryPage> {
@@ -118,6 +101,14 @@ class LibraryRepository @Inject constructor(
         return dao.getDownloadedPages(gid)
             .filter { isDownloadedPageAvailable(it.localPath) }
             .associate { it.pageNumber to it.localPath }
+    }
+
+    suspend fun downloadedBytesForGallery(gid: Long): Long = withContext(Dispatchers.IO) {
+        dao.getDownloadedPages(gid).sumOf { page ->
+            if (page.localPath.startsWith("content://")) runCatching {
+                DocumentFile.fromSingleUri(context, Uri.parse(page.localPath))?.length()?.coerceAtLeast(0L) ?: 0L
+            }.getOrDefault(0L) else File(page.localPath).length().coerceAtLeast(0L)
+        }
     }
 
     suspend fun downloadedStorageBytes(): Long = withContext(Dispatchers.IO) {
@@ -166,13 +157,22 @@ class LibraryRepository @Inject constructor(
         return File(base, "downloads")
     }
 
-    data class DownloadOutput(val localPath: String, val stream: OutputStream)
+    data class DownloadOutput(
+        val tempPath: String,
+        val finalPath: String,
+        val stream: OutputStream,
+        val treeUri: String? = null,
+        val galleryDirectory: String? = null,
+        val tempName: String? = null,
+        val finalName: String? = null
+    )
 
     fun isDownloadedPageAvailable(path: String): Boolean {
         if (path.startsWith("content://")) {
             return runCatching {
                 val file = DocumentFile.fromSingleUri(context, Uri.parse(path))
-                file?.exists() == true && (file.length() > 0L || context.contentResolver.openInputStream(Uri.parse(path))?.use { it.read() >= 0 } == true)
+                file?.exists() == true && (file.length() > 0L || file.length() < 0L &&
+                    context.contentResolver.openInputStream(file.uri)?.use { it.read() >= 0 } == true)
             }.getOrDefault(false)
         }
         val file = File(path)
@@ -181,23 +181,67 @@ class LibraryRepository @Inject constructor(
 
     fun openDownloadOutput(gid: Long, pageNumber: Int, extension: String): DownloadOutput {
         val name = "page_${pageNumber.toString().padStart(4, '0')}.$extension"
+        val id = UUID.randomUUID().toString()
         val treeUri = settingsRepository.customDownloadFolder.value?.let(Uri::parse)
         if (treeUri != null) {
             val tree = DocumentFile.fromTreeUri(context, treeUri)
                 ?: throw IllegalStateException("A pasta personalizada não está mais disponível")
             val galleryDir = tree.findFile(gid.toString()) ?: tree.createDirectory(gid.toString())
                 ?: throw IllegalStateException("Não foi possível criar a pasta da galeria")
-            galleryDir.findFile(name)?.delete()
-            val target = galleryDir.createFile("image/$extension", name)
-                ?: throw IllegalStateException("Não foi possível criar o arquivo da página")
-            val stream = context.contentResolver.openOutputStream(target.uri, "wt")
-                ?: throw IllegalStateException("Não foi possível abrir o arquivo de destino")
-            return DownloadOutput(target.uri.toString(), stream)
+            val tempName = ".$name.$id.part"
+            val temp = galleryDir.createFile("application/octet-stream", tempName)
+                ?: throw IllegalStateException("Não foi possível criar o arquivo temporário")
+            val stream = context.contentResolver.openOutputStream(temp.uri, "wt")
+                ?: throw IllegalStateException("Não foi possível abrir o arquivo temporário")
+            return DownloadOutput(temp.uri.toString(), "", stream, treeUri.toString(), gid.toString(), tempName, name)
         }
 
         val dir = getGalleryDownloadDir(gid)
         val target = File(dir, name)
-        return DownloadOutput(target.absolutePath, target.outputStream())
+        val temp = File(dir, ".$name.$id.part")
+        return DownloadOutput(temp.absolutePath, target.absolutePath, temp.outputStream())
+    }
+
+    fun finishDownloadOutput(output: DownloadOutput): String {
+        if (output.treeUri == null) {
+            val temp = File(output.tempPath)
+            val target = File(output.finalPath)
+            if (!temp.exists() || temp.length() <= 0L) throw IllegalStateException("Arquivo de download vazio")
+            val backup = File(target.parentFile, ".${target.name}.${UUID.randomUUID()}.backup")
+            if (target.exists() && !target.renameTo(backup)) throw IllegalStateException("Não foi possível preservar o download anterior")
+            if (!temp.renameTo(target)) {
+                if (backup.exists()) backup.renameTo(target)
+                throw IllegalStateException("Não foi possível concluir o arquivo baixado")
+            }
+            backup.delete()
+            return target.absolutePath
+        }
+
+        val tree = DocumentFile.fromTreeUri(context, Uri.parse(output.treeUri))
+            ?: throw IllegalStateException("A pasta personalizada não está mais disponível")
+        val dir = tree.findFile(output.galleryDirectory.orEmpty())
+            ?: throw IllegalStateException("A pasta da galeria não está mais disponível")
+        val temp = dir.findFile(output.tempName.orEmpty())
+            ?: throw IllegalStateException("Arquivo temporário não encontrado")
+        if (temp.length() <= 0L) throw IllegalStateException("Arquivo de download vazio")
+        val finalName = output.finalName.orEmpty()
+        val backupName = ".$finalName.${UUID.randomUUID()}.backup"
+        val existing = dir.findFile(finalName)
+        if (existing != null && !existing.renameTo(backupName)) throw IllegalStateException("Não foi possível preservar o download anterior")
+        if (!temp.renameTo(finalName)) {
+            existing?.let { dir.findFile(backupName)?.renameTo(finalName) }
+            throw IllegalStateException("Não foi possível concluir o arquivo baixado")
+        }
+        dir.findFile(backupName)?.delete()
+        return dir.findFile(finalName)?.uri?.toString() ?: throw IllegalStateException("Arquivo final não encontrado")
+    }
+
+    fun discardDownloadOutput(output: DownloadOutput) {
+        runCatching {
+            if (output.tempPath.startsWith("content://")) {
+                DocumentFile.fromSingleUri(context, Uri.parse(output.tempPath))?.delete()
+            } else File(output.tempPath).delete()
+        }
     }
 
     fun getGalleryDownloadDir(gid: Long): File {
@@ -296,7 +340,7 @@ class LibraryRepository @Inject constructor(
         rating = rating,
         pageCount = pageCount,
         postedAt = postedAt,
-        language = "",
+        language = language,
         fileSize = "",
         sourceSite = sourceSite.name,
         isFavorite = isFavorite,

@@ -34,6 +34,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.ui.common.GalleryCard
+import com.buddyapps.ehreader.ui.common.GallerySkeletonCard
+import com.buddyapps.ehreader.domain.model.UiState
+import com.buddyapps.ehreader.ui.common.RetryFooter
 import com.buddyapps.ehreader.ui.common.UiStateContent
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
@@ -47,6 +50,8 @@ fun PopularScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val isLoadingMore by viewModel.isLoadingMore.collectAsStateWithLifecycle()
+    val endReached by viewModel.endReached.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
     Scaffold(
@@ -78,7 +83,11 @@ fun PopularScreen(
                 onRefresh = viewModel::retry,
                 modifier = Modifier.fillMaxSize()
             ) {
-                UiStateContent(
+                if (state == UiState.Loading) {
+                    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(5) { GallerySkeletonCard(grid = false) }
+                    }
+                } else UiStateContent(
                     state = state,
                     onRetry = viewModel::retry
                 ) { galleries ->
@@ -94,6 +103,9 @@ fun PopularScreen(
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope
                             )
+                        }
+                        item {
+                            RetryFooter(isLoading = isLoadingMore, hasMore = !endReached, onLoadMore = viewModel::loadMore)
                         }
                     }
                 }

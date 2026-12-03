@@ -6,12 +6,13 @@ package com.buddyapps.ehreader.data.parser
  */
 object Selectors {
     // Listagem de galerias (tabela padrão/compacta/estendida e grade de miniaturas)
-    const val LIST_TABLE_ROWS = "table.itg > tbody > tr, table.itg tr"
+    const val LIST_CONTAINER = "table.itg, div.itg"
+    const val LIST_TABLE_ROWS = "table.itg tr"
     const val LIST_GRID_CARDS = "div.itg > div.gl1t"
     const val LIST_LINK = "a[href*='/g/']"
     const val LIST_TITLE = ".glink, .gl4t"
     const val LIST_CATEGORY = ".cn, .cs"
-    const val LIST_THUMB_IMG = ".glthumb img, .gl2c img, .gl3t img, img"
+    const val LIST_THUMB_IMG = ".glthumb img, .gl2c img, .gl3t img"
     const val LIST_UPLOADER = ".gl4c a, .gl5c a, .gl3e a"
     const val LIST_META_CONTAINER =
         ".gl5c, .gl3e, .gl5t, .gl4c"
@@ -58,9 +59,9 @@ object Selectors {
     val PAGE_URL_REGEX = Regex("""/s/([0-9a-fA-F]+)/(\d+)-(\d+)""")
     val CSS_URL_REGEX = Regex("""url\(['"]?([^'")]+)['"]?\)""")
     val BG_POSITION_REGEX = Regex("""(-?\d+)px\s+(-?\d+)px""")
-    val NUMBER_REGEX = Regex("""(\d+)""")
+    val NUMBER_REGEX = Regex("""([\d,]+)""")
     val FLOAT_REGEX = Regex("""(\d+(?:\.\d+)?)""")
-    val PAGES_COUNT_REGEX = Regex("""(\d+)\s+pages?""", RegexOption.IGNORE_CASE)
-    val TOTAL_IMAGES_REGEX = Regex("""of\s+(\d+)\s+images?""", RegexOption.IGNORE_CASE)
+    val PAGES_COUNT_REGEX = Regex("""([\d,]+)\s+pages?""", RegexOption.IGNORE_CASE)
+    val TOTAL_IMAGES_REGEX = Regex("""of\s+([\d,]+)\s+images?""", RegexOption.IGNORE_CASE)
     val RELOAD_KEY_REGEX = Regex("""nl\(['"]([^'"]+)['"]\)""")
 }

@@ -1,9 +1,10 @@
 package com.buddyapps.ehreader.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "galleries")
+@Entity(tableName = "galleries", indices = [Index(value = ["isFavorite", "favoritedAt"]), Index(value = ["lastReadAt"])])
 data class GalleryEntity(
     @PrimaryKey val gid: Long,
     val token: String,
@@ -24,7 +25,7 @@ data class GalleryEntity(
     val lastReadAt: Long = 0L
 )
 
-@Entity(tableName = "downloads")
+@Entity(tableName = "downloads", indices = [Index(value = ["updatedAt"])])
 data class DownloadEntity(
     @PrimaryKey val gid: Long,
     val token: String,

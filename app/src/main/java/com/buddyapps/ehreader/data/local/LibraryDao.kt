@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -24,8 +25,23 @@ interface LibraryDao {
     @Query("SELECT * FROM galleries")
     suspend fun getAllGalleries(): List<GalleryEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertGallery(entity: GalleryEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertGalleryIfMissing(entity: GalleryEntity): Long
+
+    @Transaction
+    suspend fun toggleFavoriteAtomically(entity: GalleryEntity, timestamp: Long): Boolean {
+        val existing = getGallery(entity.gid)
+        val favorite = !(existing?.isFavorite ?: false)
+        insertGalleryIfMissing(entity)
+        updateFavorite(entity.gid, favorite, if (favorite) timestamp else 0L)
+        return favorite
+    }
+
+    @Transaction
+    suspend fun saveProgressAtomically(entity: GalleryEntity, page: Int, timestamp: Long) {
+        insertGalleryIfMissing(entity)
+        updateReadingProgress(entity.gid, page, timestamp)
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertGalleries(entities: List<GalleryEntity>)
@@ -38,6 +54,9 @@ interface LibraryDao {
 
     @Query("UPDATE galleries SET lastReadAt = 0 WHERE gid = :gid")
     suspend fun clearReadingHistory(gid: Long)
+
+    @Query("DELETE FROM galleries WHERE gid = :gid AND isFavorite = 0 AND lastReadAt = 0")
+    suspend fun deleteGalleryIfUnreferenced(gid: Long)
 
     @Query("SELECT * FROM downloads ORDER BY updatedAt DESC")
     fun observeDownloads(): Flow<List<DownloadEntity>>

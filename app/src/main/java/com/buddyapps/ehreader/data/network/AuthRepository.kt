@@ -46,9 +46,10 @@ class AuthRepository @Inject constructor(
             )
         }
 
-        settingsRepository.saveCredentials(cleanUser, password)
+        settingsRepository.clearCredentials()
         cookieJar.clearAuthCookies()
 
+        var eHSessionVerified = false
         return try {
             // 1) Abre o formulário para receber os cookies de sessão do fórum.
             requestCoordinator.getHtml(url = LOGIN_PAGE_URL, referer = FORUMS_HOME_URL)
@@ -76,6 +77,7 @@ class AuthRepository @Inject constructor(
                 lowerBody.contains("could not locate a member")
             ) {
                 cookieJar.clearAuthCookies()
+                settingsRepository.clearCredentials()
                 _loginStatus.value = buildCurrentStatus()
                 return LoginResult.Failure(
                     SourceError.AuthRequired,
@@ -84,6 +86,7 @@ class AuthRepository @Inject constructor(
             }
 
             if (!cookieJar.hasValidAuthCookies()) {
+                settingsRepository.clearCredentials()
                 _loginStatus.value = buildCurrentStatus()
                 return LoginResult.Failure(
                     SourceError.AuthRequired,
@@ -99,12 +102,16 @@ class AuthRepository @Inject constructor(
                 ?: cleanUser
             if (home.code !in 200..299 || !cookieJar.hasValidAuthCookies()) {
                 cookieJar.clearAuthCookies()
+                settingsRepository.clearCredentials()
                 _loginStatus.value = buildCurrentStatus()
                 return LoginResult.Failure(
                     SourceError.AuthRequired,
                     context.getString(R.string.login_error_session)
                 )
             }
+
+            eHSessionVerified = true
+            settingsRepository.saveCredentials(cleanUser, password)
 
             // 4) ExHentai usa outro domínio: visitar o site obtém o cookie igneous.
             //    Falha aqui não invalida a sessão já confirmada no E-Hentai.
@@ -115,6 +122,9 @@ class AuthRepository @Inject constructor(
                 hasExHentaiAccess = cookieJar.hasExHentaiCookie() && ex.body.isNotBlank()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: SourceException) {
+                if (e.error is SourceError.RateLimited || e.error is SourceError.Blocked) throw e
+                hasExHentaiAccess = false
             } catch (_: Exception) {
                 hasExHentaiAccess = false
             }
@@ -130,9 +140,17 @@ class AuthRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: SourceException) {
+            if (!eHSessionVerified) {
+                settingsRepository.clearCredentials()
+                cookieJar.clearAuthCookies()
+            }
             _loginStatus.value = buildCurrentStatus()
             LoginResult.Failure(e.error, e.message)
         } catch (e: Exception) {
+            if (!eHSessionVerified) {
+                settingsRepository.clearCredentials()
+                cookieJar.clearAuthCookies()
+            }
             _loginStatus.value = buildCurrentStatus()
             LoginResult.Failure(
                 SourceError.Unknown(e.message.orEmpty()),
@@ -143,6 +161,8 @@ class AuthRepository @Inject constructor(
     }
 
     suspend fun completeBrowserLogin(cookieHeaders: Map<String, String>): LoginResult {
+        val priorUsername = settingsRepository.getCredentials().username
+        settingsRepository.clearCredentials()
         cookieJar.clearAuthCookies()
         cookieJar.importBrowserCookies(cookieHeaders)
         if (!cookieJar.hasValidAuthCookies()) {
@@ -152,6 +172,7 @@ class AuthRepository @Inject constructor(
                 context.getString(R.string.login_error_no_cookies)
             )
         }
+        var eHSessionVerified = false
         return try {
             val home = requestCoordinator.getHtml(url = E_HENTAI_URL, referer = FORUMS_HOME_URL)
             parser.checkForErrorPage(home.body, SourceSite.E_HENTAI)
@@ -160,7 +181,11 @@ class AuthRepository @Inject constructor(
                 _loginStatus.value = buildCurrentStatus()
                 return LoginResult.Failure(SourceError.AuthRequired, context.getString(R.string.login_error_session))
             }
-            val username = parser.parseAccountName(home.body).orEmpty()
+            val username = parser.parseAccountName(home.body)?.takeIf { it.isNotBlank() }
+                ?: priorUsername.takeIf { it.isNotBlank() }
+                ?: cookieJar.getMemberId()
+            eHSessionVerified = true
+            settingsRepository.saveCredentials(username, "")
             var hasExAccess = false
             try {
                 val ex = requestCoordinator.getHtml(url = EXHENTAI_URL, referer = E_HENTAI_URL)
@@ -168,6 +193,9 @@ class AuthRepository @Inject constructor(
                 hasExAccess = ex.code in 200..299 && cookieJar.hasExHentaiCookie()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: SourceException) {
+                if (e.error is SourceError.RateLimited || e.error is SourceError.Blocked) throw e
+                hasExAccess = false
             } catch (_: Exception) {
                 hasExAccess = false
             }
@@ -182,9 +210,17 @@ class AuthRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: SourceException) {
+            if (!eHSessionVerified) {
+                cookieJar.clearAuthCookies()
+                settingsRepository.clearCredentials()
+            }
             _loginStatus.value = buildCurrentStatus()
             LoginResult.Failure(e.error, e.message)
         } catch (e: Exception) {
+            if (!eHSessionVerified) {
+                cookieJar.clearAuthCookies()
+                settingsRepository.clearCredentials()
+            }
             _loginStatus.value = buildCurrentStatus()
             LoginResult.Failure(SourceError.Unknown(e.message.orEmpty()), e.message ?: context.getString(R.string.login_error_session))
         }
@@ -202,6 +238,10 @@ class AuthRepository @Inject constructor(
             valid
         } catch (e: CancellationException) {
             throw e
+        } catch (e: SourceException) {
+            _loginStatus.value = buildCurrentStatus()
+            if (e.error is SourceError.RateLimited || e.error is SourceError.Blocked) throw e
+            false
         } catch (_: Exception) {
             _loginStatus.value = buildCurrentStatus()
             false

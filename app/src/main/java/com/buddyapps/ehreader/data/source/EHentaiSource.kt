@@ -12,11 +12,13 @@ import com.buddyapps.ehreader.domain.model.PageChunk
 import com.buddyapps.ehreader.domain.model.PagedGalleryResult
 import com.buddyapps.ehreader.domain.model.SearchFilter
 import com.buddyapps.ehreader.domain.model.SourceSite
+import com.buddyapps.ehreader.domain.model.SourceException
 import com.buddyapps.ehreader.domain.source.HentaiSource
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.ceil
+import java.util.concurrent.ConcurrentHashMap
 
 @Singleton
 class EHentaiSource @Inject constructor(
@@ -71,10 +73,14 @@ class EHentaiSource @Inject constructor(
         return parser.parseGalleryList(response.body, site)
     }
 
-    override suspend fun popular(): PagedGalleryResult {
+    override suspend fun popular(cursor: String?): PagedGalleryResult {
         val site = currentSite()
-        val url = "${site.baseUrl}/popular"
-        val response = requestCoordinator.getHtml(url = url, referer = site.baseUrl)
+        val builder = "${site.baseUrl}/popular".toHttpUrl().newBuilder()
+        if (!cursor.isNullOrBlank()) {
+            if (cursor.startsWith("page:")) builder.addQueryParameter("page", cursor.removePrefix("page:"))
+            else builder.addQueryParameter("next", cursor)
+        }
+        val response = requestCoordinator.getHtml(url = builder.build().toString(), referer = site.baseUrl)
         return parser.parseGalleryList(response.body, site)
     }
 
@@ -90,16 +96,14 @@ class EHentaiSource @Inject constructor(
         synchronized(map) {
             batch.pages.forEach { map[it.pageNumber] = it }
         }
-        if (batch.pages.isNotEmpty()) {
-            siteThumbPageSizeCache.put(key, batch.pages.size)
-        }
         val total = maxOf(detail.pageCount, batch.totalPagesFromSummary)
-        galleryTotalsCache.put(key, total)
-
+        if (total > batch.pages.size && batch.pages.isNotEmpty()) siteThumbPageSizeCache.put(key, batch.pages.size)
+        if (total > 0) galleryTotalsCache.put(key, total)
         return detail.copy(pageCount = total)
     }
 
     override suspend fun pages(gid: Long, token: String, chunkIndex: Int): PageChunk {
+        require(chunkIndex >= 0) { "chunkIndex must be >= 0" }
         val site = currentSite()
         val key = galleryCacheKey(site, gid, token)
         val pageMap = getOrCreatePageMap(key)
@@ -124,17 +128,14 @@ class EHentaiSource @Inject constructor(
             }
         }
 
-        val totalPages = galleryTotalsCache.get(key) ?: pageMap.size
-        val chunkPages = synchronized(pageMap) {
-            (startPage..endPage).mapNotNull { pageMap[it] }
-        }
+        val totalPages = galleryTotalsCache.get(key) ?: 0
+        val chunkPages = synchronized(pageMap) { (startPage..endPage).mapNotNull { pageMap[it] } }
         val totalChunks = if (totalPages <= 0) 0 else ceil(totalPages / PAGE_CHUNK_SIZE.toDouble()).toInt()
-
         return PageChunk(
             chunkIndex = chunkIndex,
             pages = chunkPages,
             totalPages = totalPages,
-            hasMore = chunkIndex + 1 < totalChunks && chunkPages.isNotEmpty()
+            hasMore = if (totalPages <= 0) chunkPages.isNotEmpty() else chunkIndex + 1 < totalChunks && chunkPages.isNotEmpty()
         )
     }
 
@@ -143,9 +144,10 @@ class EHentaiSource @Inject constructor(
         preferOriginal: Boolean,
         useReloadKey: Boolean
     ): GalleryPage {
+        val site = currentSite()
         val quality = settingsRepository.settings.value.imageQuality
         val useOriginal = preferOriginal || quality == ImageQuality.ORIGINAL
-        val cacheKey = "${page.imageToken}:${page.pageNumber}:$useOriginal"
+        val cacheKey = "${site.host}:${page.viewerUrl}:${page.imageToken}:${page.pageNumber}:$useOriginal:${if (useReloadKey) page.reloadKey.orEmpty() else "normal"}"
 
         if (!useReloadKey) {
             resolvedImageCache.get(cacheKey)?.let { cached ->
@@ -155,7 +157,9 @@ class EHentaiSource @Inject constructor(
             }
         }
 
-        val site = currentSite()
+        if (useReloadKey && page.reloadKey.isNullOrBlank()) {
+            throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Chave de recarga da imagem indisponível"))
+        }
         val targetUrl = if (useReloadKey && !page.reloadKey.isNullOrBlank()) {
             val separator = if (page.viewerUrl.contains("?")) "&" else "?"
             "${page.viewerUrl}${separator}nl=${page.reloadKey}"
@@ -193,7 +197,7 @@ class EHentaiSource @Inject constructor(
         synchronized(pageMap) {
             batch.pages.forEach { pageMap[it.pageNumber] = it }
         }
-        if (sitePage == 0 && batch.pages.isNotEmpty()) {
+        if (sitePage == 0 && batch.totalPagesFromSummary > batch.pages.size && batch.pages.isNotEmpty()) {
             siteThumbPageSizeCache.put(key, batch.pages.size)
         }
         if (batch.totalPagesFromSummary > 0) {
@@ -206,7 +210,7 @@ class EHentaiSource @Inject constructor(
         synchronized(galleryPagesCache) {
             val existing = galleryPagesCache.get(key)
             if (existing != null) return existing
-            val created = mutableMapOf<Int, GalleryPage>()
+            val created = ConcurrentHashMap<Int, GalleryPage>()
             galleryPagesCache.put(key, created)
             return created
         }

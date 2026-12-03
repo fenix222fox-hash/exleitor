@@ -60,6 +60,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.EhCategory
 import com.buddyapps.ehreader.ui.common.GalleryTile
+import com.buddyapps.ehreader.ui.common.GallerySkeletonCard
+import com.buddyapps.ehreader.ui.common.EmptyState
+import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.ui.common.RetryFooter
 import com.buddyapps.ehreader.ui.common.UiStateContent
 import com.buddyapps.ehreader.ui.common.displayLabel
@@ -261,19 +264,43 @@ fun SearchScreen(
                     Text(stringResource(R.string.search_saved), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                         lazyItems(savedSearches, key = { it }) { saved ->
-                            FilterChip(selected = false, onClick = { viewModel.applySavedSearch(saved) }, label = { Text(saved) }, trailingIcon = { IconButton(onClick = { viewModel.removeSavedSearch(saved) }) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_remove_saved, saved)) } })
+                            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                FilterChip(selected = false, onClick = { viewModel.applySavedSearch(saved) }, label = { Text(saved) }, modifier = Modifier.heightIn(min = 48.dp))
+                                IconButton(onClick = { viewModel.removeSavedSearch(saved) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_remove_saved, saved))
+                                }
+                            }
                         }
                     }
                 }
             }
 
+            val hasActiveFilters = query.isNotBlank() || categories.isNotEmpty() || translatedOnly || language != null || minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank() || publishedFrom.isNotBlank() || publishedTo.isNotBlank()
+            if (hasActiveFilters) {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (query.isNotBlank()) item { FilterChip(true, onClick = { viewModel.clearQuery() }, label = { Text(query) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
+                    if (translatedOnly) item { FilterChip(true, onClick = { viewModel.setTranslatedOnly(false) }, label = { Text(stringResource(R.string.filter_translated)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
+                    if (language != null) item { FilterChip(true, onClick = { viewModel.setLanguage(null) }, label = { Text(language.orEmpty()) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
+                    if (publishedFrom.isNotBlank() || publishedTo.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setPublishedPeriod("", ""); viewModel.applyAdvancedFilters() }, label = { Text("${publishedFrom.ifBlank { "…" }} – ${publishedTo.ifBlank { "…" }}") }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
+                    if (minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setAdvancedFilters("", "", ""); viewModel.applyAdvancedFilters() }, label = { Text(stringResource(R.string.search_advanced_filters_active)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
+                    categories.forEach { category -> item { FilterChip(true, onClick = { viewModel.toggleCategory(category) }, label = { Text(category.displayLabel()) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) } }
+                    item { TextButton(onClick = viewModel::clearAllFilters) { Text(stringResource(R.string.search_clear_all)) } }
+                }
+            }
+
             Box(modifier = Modifier.fillMaxSize()) {
-                UiStateContent(
+                if (state == UiState.Loading) {
+                    LazyVerticalGrid(columns = GridCells.Adaptive(minSize = 140.dp), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(6) { GallerySkeletonCard(grid = true) }
+                    }
+                } else UiStateContent(
                     state = state,
                     onRetry = viewModel::retry
                 ) { galleries ->
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                    if (galleries.isEmpty() && (publishedFrom.isNotBlank() || publishedTo.isNotBlank())) {
+                        EmptyState(stringResource(R.string.search_date_no_results))
+                    } else LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 140.dp),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -287,7 +314,7 @@ fun SearchScreen(
                                 animatedVisibilityScope = animatedVisibilityScope
                             )
                         }
-                        item(span = { GridItemSpan(2) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             RetryFooter(
                                 isLoading = isLoadingMore,
                                 hasMore = !endReached && (galleries.isNotEmpty() || publishedFrom.isNotBlank() || publishedTo.isNotBlank()),

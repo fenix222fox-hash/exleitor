@@ -11,11 +11,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
@@ -46,8 +48,9 @@ fun Modifier.placeholderShimmer(
 }
 
 private fun DrawScope.drawPlaceholder(shape: Shape, color: Color) {
-    drawRoundRect(
-        color = color,
-        cornerRadius = CornerRadius(16.dp.toPx())
-    )
+    when (val outline = shape.createOutline(size, layoutDirection, this)) {
+        is Outline.Rectangle -> drawRect(color, topLeft = outline.rect.topLeft, size = outline.rect.size)
+        is Outline.Rounded -> drawPath(Path().apply { addRoundRect(outline.roundRect) }, color)
+        is Outline.Generic -> drawPath(outline.path, color)
+    }
 }

@@ -19,6 +19,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlin.math.ceil
 
 @HiltWorker
@@ -36,105 +38,113 @@ class GalleryDownloadWorker @AssistedInject constructor(
         val gid = inputData.getLong(KEY_GID, -1L)
         val token = inputData.getString(KEY_TOKEN).orEmpty()
         if (gid <= 0L || token.isBlank()) return Result.failure()
-
-        val downloadRecord = libraryDao.getDownload(gid)
-        val title = downloadRecord?.title ?: inputData.getString(KEY_TITLE).orEmpty()
-
-        runCatching {
-            setForeground(notificationHelper.createForegroundInfo(gid, title, 0, downloadRecord?.pageCount ?: 0))
-        }
-
+        val record = libraryDao.getDownload(gid) ?: return Result.success()
+        val title = record.title.ifBlank { inputData.getString(KEY_TITLE).orEmpty() }
+        runCatching { setForeground(notificationHelper.createForegroundInfo(gid, title, record.downloadedPages, record.pageCount)) }
         libraryDao.updateDownloadStatus(gid, DownloadStatus.DOWNLOADING.name, null, System.currentTimeMillis())
-
+        var verifiedTotal = record.pageCount
         return try {
             val detail = hentaiSource.gallery(gid, token)
-            val totalPages = detail.pageCount.coerceAtLeast(1)
+            if (detail.pageCount > 0) verifiedTotal = detail.pageCount
             val existingPages = libraryDao.getDownloadedPages(gid)
                 .filter { libraryRepository.isDownloadedPageAvailable(it.localPath) }
                 .associateBy { it.pageNumber }
-
             var completedCount = existingPages.size
-            libraryDao.updateDownloadProgress(gid, completedCount, totalPages, System.currentTimeMillis())
-            runCatching {
-                setForeground(notificationHelper.createForegroundInfo(gid, detail.title, completedCount, totalPages))
-            }
-
-            val totalChunks = ceil(totalPages / EHentaiSource.PAGE_CHUNK_SIZE.toDouble()).toInt().coerceAtLeast(1)
-            for (chunkIndex in 0 until totalChunks) {
+            var failedPages = 0
+            val maxChunks = if (verifiedTotal > 0) ceil(verifiedTotal / EHentaiSource.PAGE_CHUNK_SIZE.toDouble()).toInt() else MAX_UNKNOWN_CHUNKS
+            var chunkIndex = 0
+            var reachedEnd = false
+            while (chunkIndex < maxChunks) {
                 if (isStopped) {
                     handleCancellationOrPause(gid)
                     return Result.success()
                 }
                 val chunk = hentaiSource.pages(gid, token, chunkIndex)
+                if (chunk.totalPages > 0) verifiedTotal = maxOf(verifiedTotal, chunk.totalPages)
+                if (chunk.pages.isEmpty()) {
+                    reachedEnd = true
+                    break
+                }
                 for (page in chunk.pages) {
                     if (isStopped) {
                         handleCancellationOrPause(gid)
                         return Result.success()
                     }
-                    val existing = existingPages[page.pageNumber]
-                    if (existing != null) {
+                    if (verifiedTotal > 0 && page.pageNumber > verifiedTotal) continue
+                    if (existingPages.containsKey(page.pageNumber)) continue
+                    val resolved = hentaiSource.resolvePageImage(page, preferOriginal = false)
+                    val imageUrl = resolved.resolvedImageUrl
+                    if (imageUrl.isNullOrBlank()) {
+                        failedPages++
                         continue
                     }
-
-                    val resolved = hentaiSource.resolvePageImage(page, preferOriginal = false)
-                    val imageUrl = resolved.resolvedImageUrl ?: continue
-                    val localPath = downloadImageToStorage(
-                        url = imageUrl,
-                        referer = page.viewerUrl,
-                        gid = gid,
-                        pageNumber = page.pageNumber
-                    )
+                    val localPath = downloadImageToStorage(imageUrl, page.viewerUrl, gid, page.pageNumber)
                     libraryDao.upsertDownloadedPage(
-                        DownloadedPageEntity(
-                            gid = gid,
-                            pageNumber = page.pageNumber,
-                            localPath = localPath,
-                            viewerUrl = page.viewerUrl,
-                            imageToken = page.imageToken
-                        )
+                        DownloadedPageEntity(gid, page.pageNumber, localPath, page.viewerUrl, page.imageToken)
                     )
                     completedCount++
-                    libraryDao.updateDownloadProgress(gid, completedCount, totalPages, System.currentTimeMillis())
-                    runCatching {
-                        setForeground(
-                            notificationHelper.createForegroundInfo(
-                                gid,
-                                detail.title,
-                                completedCount,
-                                totalPages
-                            )
-                        )
-                    }
+                    libraryDao.updateDownloadProgress(gid, completedCount, verifiedTotal, System.currentTimeMillis())
+                    runCatching { setForeground(notificationHelper.createForegroundInfo(gid, detail.title, completedCount, verifiedTotal)) }
                 }
+                if (!chunk.hasMore) {
+                    reachedEnd = true
+                    break
+                }
+                chunkIndex++
             }
-
+            if (isStopped) {
+                handleCancellationOrPause(gid)
+                return Result.success()
+            }
+            val finishedAllPages = if (verifiedTotal > 0) completedCount >= verifiedTotal else reachedEnd
+            if (failedPages > 0 || !finishedAllPages) {
+                val message = if (failedPages > 0) "$failedPages página(s) não puderam ser resolvidas" else "Download incompleto: $completedCount de $verifiedTotal páginas"
+                libraryDao.updateDownloadStatus(gid, DownloadStatus.FAILED.name, message, System.currentTimeMillis())
+                notificationHelper.notifyCompletion(gid, detail.title, success = false)
+                return Result.failure()
+            }
+            libraryDao.updateDownloadProgress(gid, completedCount, verifiedTotal, System.currentTimeMillis())
             libraryDao.updateDownloadStatus(gid, DownloadStatus.COMPLETED.name, null, System.currentTimeMillis())
             notificationHelper.notifyCompletion(gid, detail.title, success = true)
             Result.success()
         } catch (e: SourceException) {
-            libraryDao.updateDownloadStatus(
-                gid = gid,
-                status = DownloadStatus.FAILED.name,
-                errorMessage = e.message,
-                updatedAt = System.currentTimeMillis()
-            )
-            notificationHelper.notifyCompletion(gid, title, success = false)
-            Result.failure()
+            if (isStopped) {
+                handleCancellationOrPause(gid)
+                Result.success()
+            } else if (e.isTransient()) {
+                libraryDao.updateDownloadStatus(gid, DownloadStatus.QUEUED.name, e.message, System.currentTimeMillis())
+                Result.retry()
+            } else {
+                libraryDao.updateDownloadStatus(gid, DownloadStatus.FAILED.name, e.message, System.currentTimeMillis())
+                notificationHelper.notifyCompletion(gid, title, success = false)
+                Result.failure()
+            }
+        } catch (e: IOException) {
+            if (isStopped) {
+                handleCancellationOrPause(gid)
+                Result.success()
+            } else {
+                libraryDao.updateDownloadStatus(gid, DownloadStatus.QUEUED.name, e.message, System.currentTimeMillis())
+                Result.retry()
+            }
         } catch (e: Exception) {
             if (isStopped) {
                 handleCancellationOrPause(gid)
                 Result.success()
             } else {
-                libraryDao.updateDownloadStatus(
-                    gid = gid,
-                    status = DownloadStatus.FAILED.name,
-                    errorMessage = e.message,
-                    updatedAt = System.currentTimeMillis()
-                )
+                libraryDao.updateDownloadStatus(gid, DownloadStatus.FAILED.name, e.message, System.currentTimeMillis())
                 notificationHelper.notifyCompletion(gid, title, success = false)
                 Result.failure()
             }
         }
+    }
+
+    private fun SourceException.isTransient(): Boolean = when (val sourceError = error) {
+        is com.buddyapps.ehreader.domain.model.SourceError.Offline,
+        is com.buddyapps.ehreader.domain.model.SourceError.Timeout,
+        is com.buddyapps.ehreader.domain.model.SourceError.RateLimited -> true
+        is com.buddyapps.ehreader.domain.model.SourceError.ServiceUnavailable -> sourceError.code in setOf(500, 502, 503, 504)
+        else -> false
     }
 
     private suspend fun handleCancellationOrPause(gid: Long) {
@@ -150,43 +160,67 @@ class GalleryDownloadWorker @AssistedInject constructor(
         gid: Long,
         pageNumber: Int
     ): String = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(url)
+        val request = Request.Builder().url(url)
             .header("User-Agent", RequestCoordinator.REALISTIC_USER_AGENT)
-            .header("Referer", referer)
-            .get()
-            .build()
-
+            .header("Referer", referer).get().build()
         okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IllegalStateException("HTTP ${response.code} ao baixar página $pageNumber")
+            when (response.code) {
+                401 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.AuthRequired, "HTTP 401 ao baixar página $pageNumber")
+                403 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Blocked("HTTP 403 ao baixar página $pageNumber"))
+                404, 410 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Página $pageNumber não encontrada (HTTP ${response.code})"))
+                429 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.RateLimited(response.header("Retry-After")?.toIntOrNull() ?: 30, "HTTP 429 ao baixar página $pageNumber"))
+                500, 502, 503, 504 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.ServiceUnavailable(response.code))
             }
-            val body = response.body ?: throw IllegalStateException("Corpo vazio ao baixar página $pageNumber")
-            val contentType = response.header("Content-Type").orEmpty().lowercase()
+            if (!response.isSuccessful) throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("HTTP ${response.code} ao baixar página $pageNumber"))
+            val body = response.body ?: throw IOException("Corpo vazio ao baixar página $pageNumber")
+            if (body.contentLength() > MAX_IMAGE_BYTES) throw IOException("Imagem excede o limite de tamanho")
+            val contentType = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
+            if (contentType.startsWith("text/")) throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("O servidor retornou uma página de erro em vez de uma imagem"))
             val ext = when {
                 contentType.contains("png") -> "png"
                 contentType.contains("webp") -> "webp"
                 contentType.contains("gif") -> "gif"
-                else -> "jpg"
+                contentType.contains("jpeg") || contentType.contains("jpg") -> "jpg"
+                contentType.isBlank() || contentType == "application/octet-stream" -> "jpg"
+                else -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Tipo de arquivo inesperado: $contentType"))
             }
             val output = libraryRepository.openDownloadOutput(gid, pageNumber, ext)
             try {
-                body.byteStream().use { input -> output.stream.use { stream -> input.copyTo(stream) } }
-                output.localPath
-            } catch (error: Exception) {
-                runCatching {
-                    if (output.localPath.startsWith("content://")) {
-                        applicationContext.contentResolver.delete(android.net.Uri.parse(output.localPath), null, null)
-                    } else {
-                        File(output.localPath).delete()
-                    }
+                val input = java.io.BufferedInputStream(body.byteStream())
+                input.mark(512)
+                val prefix = ByteArray(128)
+                val prefixLength = input.read(prefix).coerceAtLeast(0)
+                input.reset()
+                val prefixText = prefix.copyOf(prefixLength).toString(Charsets.UTF_8).trimStart().lowercase()
+                if (prefixText.startsWith("<!doctype html") || prefixText.startsWith("<html") || prefixText.startsWith("<head")) {
+                    throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("O servidor retornou HTML em vez de uma imagem"))
                 }
+                input.use { source -> output.stream.use { target ->
+                    val buffer = ByteArray(COPY_BUFFER_BYTES)
+                    var total = 0L
+                    while (true) {
+                        if (isStopped) throw CancellationException("Download interrompido")
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_IMAGE_BYTES) throw IOException("Imagem excede o limite de tamanho")
+                        target.write(buffer, 0, count)
+                    }
+                    target.flush()
+                } }
+                if (isStopped) throw CancellationException("Download interrompido")
+                libraryRepository.finishDownloadOutput(output)
+            } catch (error: Exception) {
+                libraryRepository.discardDownloadOutput(output)
                 throw error
             }
         }
     }
 
     companion object {
+        private const val MAX_UNKNOWN_CHUNKS = 500
+        private const val MAX_IMAGE_BYTES = 150L * 1024L * 1024L
+        private const val COPY_BUFFER_BYTES = 64 * 1024
         const val KEY_GID = "gid"
         const val KEY_TOKEN = "token"
         const val KEY_TITLE = "title"

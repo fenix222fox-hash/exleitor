@@ -1,5 +1,6 @@
 package com.buddyapps.ehreader.data.network
 
+import android.util.Log
 import com.buddyapps.ehreader.data.settings.SettingsRepository
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -7,20 +8,51 @@ import kotlinx.serialization.json.Json
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private const val SESSION_COOKIE_EXPIRY = Long.MIN_VALUE
+private const val OKHTTP_SESSION_MAX_DATE = 253402300799999L
+
+internal object CookieExpiryPolicy {
+    fun isSession(expiresAt: Long): Boolean = expiresAt == SESSION_COOKIE_EXPIRY || expiresAt >= OKHTTP_SESSION_MAX_DATE
+    fun isValid(expiresAt: Long, now: Long): Boolean = isSession(expiresAt) || expiresAt >= now
+}
 
 object BrowserAuthCookieParser {
     private val allowedNames = setOf("ipb_member_id", "ipb_pass_hash", "igneous", "ipb_session_id", "sk")
 
-    fun parse(headers: Map<String, String>): Map<String, String> = headers.values.asSequence()
-        .flatMap { it.split(';').asSequence() }
-        .mapNotNull { part ->
-            val split = part.trim().split('=', limit = 2)
-            if (split.size == 2) split[0].trim() to split[1].trim() else null
+    /** CookieManager exposes a request-cookie header per URL, not Set-Cookie attributes. */
+    fun parse(headersByUrl: Map<String, String>): List<Cookie> = buildList {
+        headersByUrl.forEach { (rawUrl, header) ->
+            val url = runCatching { rawUrl.toHttpUrl() }.getOrNull() ?: return@forEach
+            if (url.host !in setOf("forums.e-hentai.org", "e-hentai.org", "exhentai.org")) return@forEach
+            splitCookieHeader(header).forEach { part ->
+                val split = part.trim().split('=', limit = 2)
+                if (split.size != 2) return@forEach
+                val name = split[0].trim()
+                val value = split[1].trim().removeSurrounding("\"")
+                if (name !in allowedNames || value.isBlank() || value.equals("deleted", true)) return@forEach
+                Cookie.parse(url, "$name=$value; Path=/; Secure")?.let(::add)
+            }
         }
-        .filter { (name, value) -> name in allowedNames && value.isNotBlank() && value != "deleted" }
-        .toMap()
+    }
+
+    private fun splitCookieHeader(header: String): List<String> {
+        val parts = mutableListOf<String>()
+        var quoted = false
+        var start = 0
+        header.forEachIndexed { index, char ->
+            if (char == '\"') quoted = !quoted
+            if (char == ';' && !quoted) {
+                parts += header.substring(start, index)
+                start = index + 1
+            }
+        }
+        if (start <= header.length) parts += header.substring(start)
+        return parts
+    }
 }
 
 @Serializable
@@ -38,8 +70,8 @@ private data class StoredCookie(
         val builder = Cookie.Builder()
             .name(name)
             .value(value)
-            .expiresAt(expiresAt)
             .path(path)
+        if (!CookieExpiryPolicy.isSession(expiresAt)) builder.expiresAt(expiresAt)
         if (hostOnly) builder.hostOnlyDomain(domain) else builder.domain(domain)
         if (secure) builder.secure()
         if (httpOnly) builder.httpOnly()
@@ -78,7 +110,7 @@ class PersistentCookieJar @Inject constructor(
             val now = System.currentTimeMillis()
             for (cookie in cookies) {
                 val key = cookieKey(cookie)
-                if (cookie.expiresAt < now || cookie.value == "deleted") {
+                if (isExpired(cookie, now) || cookie.value.equals("deleted", true)) {
                     cookiesByKey.remove(key)
                 } else {
                     cookiesByKey[key] = cookie
@@ -91,7 +123,7 @@ class PersistentCookieJar @Inject constructor(
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         synchronized(lock) {
             val now = System.currentTimeMillis()
-            val expired = cookiesByKey.entries.filter { it.value.expiresAt < now }.map { it.key }
+            val expired = cookiesByKey.entries.filter { isExpired(it.value, now) }.map { it.key }
             if (expired.isNotEmpty()) {
                 expired.forEach { cookiesByKey.remove(it) }
                 persistToPrefs()
@@ -121,14 +153,17 @@ class PersistentCookieJar @Inject constructor(
                         it.name == "ipb_member_id" || it.name == "ipb_pass_hash"
                     }
                     for (auth in authCookies) {
-                        if (matched.none { it.name == auth.name }) {
-                            matched += Cookie.Builder()
-                                .name(auth.name)
-                                .value(auth.value)
-                                .domain("exhentai.org")
-                                .path("/")
-                                .build()
-                        }
+                        val propagated = Cookie.Builder()
+                            .name(auth.name)
+                            .value(auth.value)
+                            .domain("exhentai.org")
+                            .path(auth.path)
+                        if (auth.expiresAt != SESSION_COOKIE_EXPIRY) propagated.expiresAt(auth.expiresAt)
+                        if (auth.secure) propagated.secure()
+                        if (auth.httpOnly) propagated.httpOnly()
+                        val copy = propagated.build()
+                        matched.removeAll { it.name == auth.name }
+                        matched += copy
                     }
                 }
             }
@@ -139,19 +174,7 @@ class PersistentCookieJar @Inject constructor(
     fun importBrowserCookies(cookieHeaders: Map<String, String>) {
         val collected = BrowserAuthCookieParser.parse(cookieHeaders)
         synchronized(lock) {
-            val expires = System.currentTimeMillis() + BROWSER_COOKIE_LIFETIME_MS
-            collected.forEach { (name, value) ->
-                val domain = if (name == "igneous") "exhentai.org" else "e-hentai.org"
-                val cookie = Cookie.Builder()
-                    .name(name)
-                    .value(value)
-                    .domain(domain)
-                    .path("/")
-                    .expiresAt(expires)
-                    .secure()
-                    .build()
-                cookiesByKey[cookieKey(cookie)] = cookie
-            }
+            collected.forEach { cookie -> cookiesByKey[cookieKey(cookie)] = cookie }
             persistToPrefs()
         }
     }
@@ -166,7 +189,7 @@ class PersistentCookieJar @Inject constructor(
 
     fun authExpirationTime(): Long? = synchronized(lock) {
         val now = System.currentTimeMillis()
-        cookiesByKey.values.filter { it.name in setOf("ipb_member_id", "ipb_pass_hash") && it.expiresAt > now }
+        cookiesByKey.values.filter { it.name in setOf("ipb_member_id", "ipb_pass_hash") && !CookieExpiryPolicy.isSession(it.expiresAt) && it.expiresAt > now }
             .minOfOrNull { it.expiresAt }
     }
 
@@ -196,40 +219,60 @@ class PersistentCookieJar @Inject constructor(
 
     private fun getCookieValue(name: String): String? {
         val now = System.currentTimeMillis()
-        return cookiesByKey.values.firstOrNull { it.name == name && it.expiresAt >= now }?.value
+        return cookiesByKey.values.firstOrNull { it.name == name && !isExpired(it, now) }?.value
     }
 
     private fun cookieKey(cookie: Cookie): String =
         "${cookie.domain}|${cookie.path}|${cookie.name}"
 
+    private fun isExpired(cookie: Cookie, now: Long): Boolean =
+        !CookieExpiryPolicy.isValid(cookie.expiresAt, now)
+
     private fun loadFromPrefs() {
-        val raw = settingsRepository.getEncryptedPrefs().getString(KEY_COOKIES_JSON, null) ?: return
-        val stored = runCatching { json.decodeFromString<List<StoredCookie>>(raw) }.getOrNull() ?: return
+        val prefs = settingsRepository.getEncryptedPrefs() ?: return
+        val primary = prefs.getString(KEY_COOKIES_JSON, null) ?: return
+        val decoded = runCatching { json.decodeFromString<List<StoredCookie>>(primary) }
+        val raw = if (decoded.isSuccess) primary else {
+            Log.w(TAG, "Cookie store is unreadable; trying the last valid backup")
+            prefs.getString(KEY_COOKIES_BACKUP, null)?.takeIf { backup ->
+                runCatching { json.decodeFromString<List<StoredCookie>>(backup) }.isSuccess
+            } ?: run {
+                Log.e(TAG, "Cookie store and backup are unreadable")
+                return
+            }
+        }
+        val stored = runCatching { json.decodeFromString<List<StoredCookie>>(raw) }.getOrElse {
+            Log.e(TAG, "Unable to decode cookie store", it)
+            return
+        }
         val now = System.currentTimeMillis()
         var changed = false
         for (item in stored) {
-            if (item.expiresAt >= now) {
-                val cookie = item.toOkHttpCookie()
-                cookiesByKey[cookieKey(cookie)] = cookie
-            } else {
-                changed = true
-            }
+            if (CookieExpiryPolicy.isValid(item.expiresAt, now)) {
+                runCatching { item.toOkHttpCookie() }
+                    .onSuccess { cookiesByKey[cookieKey(it)] = it }
+                    .onFailure { Log.w(TAG, "Skipping invalid stored cookie") }
+            } else changed = true
         }
-        if (changed) persistToPrefs()
+        if (changed || raw != primary) persistToPrefs()
     }
 
     private fun persistToPrefs() {
         val stored = cookiesByKey.values.map { StoredCookie.from(it) }
         val raw = json.encodeToString(stored)
-        settingsRepository.getEncryptedPrefs()
-            .edit()
-            .putString(KEY_COOKIES_JSON, raw)
-            .apply()
+        val prefs = settingsRepository.getEncryptedPrefs() ?: return
+        val editor = prefs.edit()
+        val previous = prefs.getString(KEY_COOKIES_JSON, null)
+        if (previous != null && runCatching { json.decodeFromString<List<StoredCookie>>(previous) }.isSuccess) {
+            editor.putString(KEY_COOKIES_BACKUP, previous)
+        }
+        editor.putString(KEY_COOKIES_JSON, raw)
+        if (!editor.commit()) Log.e(TAG, "Unable to persist cookie store")
     }
 
     companion object {
         private const val KEY_COOKIES_JSON = "persisted_cookies_json"
-        private const val BROWSER_COOKIE_LIFETIME_MS = 30L * 24L * 60L * 60L * 1000L
-
+        private const val KEY_COOKIES_BACKUP = "persisted_cookies_backup"
+        private const val TAG = "PersistentCookieJar"
     }
 }

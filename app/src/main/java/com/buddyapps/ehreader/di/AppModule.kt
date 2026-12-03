@@ -85,11 +85,18 @@ object NetworkAndDatabaseModule {
                 )
             }
         }
+        val addLibraryIndexes = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_galleries_isFavorite_favoritedAt ON galleries(isFavorite, favoritedAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_galleries_lastReadAt ON galleries(lastReadAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_downloads_updatedAt ON downloads(updatedAt)")
+            }
+        }
         return Room.databaseBuilder(
             context,
             AppDatabase::class.java,
             "eh_reader.db"
-        ).addMigrations(migrateDownloadsToPictures).build()
+        ).addMigrations(migrateDownloadsToPictures, addLibraryIndexes).build()
     }
 
     @Provides

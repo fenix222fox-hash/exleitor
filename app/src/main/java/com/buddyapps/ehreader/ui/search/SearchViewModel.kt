@@ -13,6 +13,7 @@ import com.buddyapps.ehreader.data.settings.SettingsRepository
 import com.buddyapps.ehreader.domain.source.HentaiSource
 import com.buddyapps.ehreader.ui.common.RateLimitController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -100,6 +101,19 @@ class SearchViewModel @Inject constructor(
 
     fun setLanguage(value: String?) {
         _language.value = value
+        load(refresh = true)
+    }
+
+    fun clearAllFilters() {
+        _query.value = ""
+        _categories.value = emptySet()
+        _translatedOnly.value = false
+        _language.value = null
+        _minPages.value = ""
+        _maxPages.value = ""
+        _excludedTags.value = ""
+        _publishedFrom.value = ""
+        _publishedTo.value = ""
         load(refresh = true)
     }
 
@@ -202,6 +216,8 @@ class SearchViewModel @Inject constructor(
                 } else {
                     _loadMoreError.value = e.error
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: IOException) {
                 val error = SourceError.Offline
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) {
@@ -209,6 +225,10 @@ class SearchViewModel @Inject constructor(
                 } else {
                     _loadMoreError.value = error
                 }
+            } catch (e: Exception) {
+                val error = SourceError.Unknown(e.message.orEmpty())
+                if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) _state.value = UiState.Error(error)
+                else _loadMoreError.value = error
             } finally {
                 _isLoadingMore.value = false
             }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -86,8 +87,13 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel()
 ) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val libraryPrefs = remember(context) { context.getSharedPreferences("library_view", android.content.Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableIntStateOf(0) }
-    var gridMode by remember { mutableStateOf(false) }
+    var gridMode by remember { mutableStateOf(libraryPrefs.getBoolean("grid", false)) }
+    var columns by remember { mutableIntStateOf(libraryPrefs.getInt("columns", 3).coerceIn(2, 4)) }
+    var columnsMenu by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(LibrarySort.ADDED) }
     var sortMenu by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -95,7 +101,9 @@ fun LibraryScreen(
     var languageMenu by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<Long>()) }
     var pendingDelete by remember { mutableStateOf(false) }
-    val context = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(gridMode, columns) {
+        libraryPrefs.edit().putBoolean("grid", gridMode).putInt("columns", columns).apply()
+    }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
     fun shareSelection() {
@@ -127,6 +135,12 @@ fun LibraryScreen(
         }
     }
 
+    val allCurrentIds = when (selectedTab) {
+        0 -> sortRows(ui.favorites.map { it.gallery }).map { it.gid }
+        1 -> sortRows(ui.history.map { it.gallery }).map { it.gid }
+        else -> ui.downloads.map { it.gid }
+    }.toSet()
+
     Scaffold(
         modifier = modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -136,8 +150,10 @@ fun LibraryScreen(
                 scrollBehavior = scrollBehavior,
                 actions = {
                     if (selected.isNotEmpty()) {
-                        IconButton(onClick = ::shareSelection) { Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.library_share_title)) }
-                        IconButton(onClick = { pendingDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.cd_delete_download)) }
+                        TextButton(onClick = { selected = allCurrentIds }) { Text(stringResource(R.string.library_select_all)) }
+                        IconButton(onClick = ::shareSelection, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.library_share_title)) }
+                        IconButton(onClick = { pendingDelete = true }, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.cd_delete_download)) }
+                        IconButton(onClick = { selected = emptySet() }, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.library_clear_selection)) }
                     } else {
                         IconButton(onClick = onSettings, modifier = Modifier.heightIn(min = 48.dp)) {
                             Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cd_settings))
@@ -163,13 +179,25 @@ fun LibraryScreen(
                             LibrarySort.entries.forEach { value -> DropdownMenuItem(text = { Text(stringResource(value.label())) }, onClick = { sort = value; sortMenu = false }) }
                         }
                     }
-                    IconButton(onClick = { gridMode = !gridMode }) {
+                    IconButton(onClick = { gridMode = !gridMode }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(if (gridMode) Icons.AutoMirrored.Filled.List else Icons.Filled.GridView, contentDescription = stringResource(if (gridMode) R.string.library_view_list else R.string.library_view_grid))
+                    }
+                    if (gridMode) Box {
+                        TextButton(onClick = { columnsMenu = true }) { Text(stringResource(R.string.library_columns, columns)) }
+                        DropdownMenu(expanded = columnsMenu, onDismissRequest = { columnsMenu = false }) {
+                            (2..4).forEach { value -> DropdownMenuItem(text = { Text(stringResource(R.string.library_columns, value)) }, onClick = { columns = value; columnsMenu = false }) }
+                        }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box {
-                        FilterChip(selected = language != null, onClick = { languageMenu = true }, label = { Text(stringResource(language?.let { R.string.library_filter_language } ?: R.string.library_filter_all_languages)) })
+                        FilterChip(selected = language != null, onClick = { languageMenu = true }, label = { Text(when (language) {
+                            "English" -> stringResource(R.string.language_english)
+                            "Japanese" -> stringResource(R.string.language_japanese)
+                            "Portuguese" -> stringResource(R.string.language_portuguese)
+                            "Spanish" -> stringResource(R.string.language_spanish)
+                            else -> stringResource(R.string.library_filter_all_languages)
+                        }) })
                         DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
                             listOf(null to R.string.library_filter_all_languages, "English" to R.string.language_english, "Japanese" to R.string.language_japanese, "Portuguese" to R.string.language_portuguese, "Spanish" to R.string.language_spanish).forEach { (code, label) ->
                                 DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { language = code; languageMenu = false })
@@ -183,12 +211,12 @@ fun LibraryScreen(
             when (selectedTab) {
                 0 -> GalleryCollection(
                     rows = sortRows(ui.favorites.map { it.gallery }), emptyMessage = R.string.library_empty_favorites,
-                    selected = selected, gridMode = gridMode, onToggle = { id -> selected = selected.toggle(id) },
+                    selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
                     onOpen = { onOpenGallery(it.gid, it.token) }, onSearch = onSearch, onPopular = onPopular
                 )
                 1 -> GalleryCollection(
                     rows = sortRows(ui.history.map { it.gallery }), emptyMessage = R.string.library_empty_history,
-                    selected = selected, gridMode = gridMode, onToggle = { id -> selected = selected.toggle(id) },
+                    selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
                     onOpen = { onOpenGallery(it.gid, it.token) }, onSearch = onSearch, onPopular = onPopular
                 )
                 else -> {
@@ -224,27 +252,30 @@ fun LibraryScreen(
 @OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 private fun GalleryCollection(
-    rows: List<GallerySummary>, emptyMessage: Int, selected: Set<Long>, gridMode: Boolean,
+    rows: List<GallerySummary>, emptyMessage: Int, selected: Set<Long>, gridMode: Boolean, columns: Int,
     onToggle: (Long) -> Unit, onOpen: (GallerySummary) -> Unit, onSearch: () -> Unit, onPopular: () -> Unit
 ) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val responsiveColumns = columns.coerceAtMost((screenWidth / 160).coerceIn(1, 4))
     if (rows.isEmpty()) {
         EmptyActions(emptyMessage, onSearch, onPopular)
         return
     }
     if (gridMode) {
-        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyVerticalGrid(columns = GridCells.Fixed(responsiveColumns), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             gridItems(rows, key = { it.gid }) { row ->
                 Box {
-                    GalleryTile(row, onClick = { if (selected.isNotEmpty()) onToggle(row.gid) else onOpen(row) })
-                    Checkbox(checked = row.gid in selected, onCheckedChange = { onToggle(row.gid) }, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
+                    GalleryTile(row, onClick = { if (selected.isNotEmpty()) onToggle(row.gid) else onOpen(row) }, onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onToggle(row.gid) })
+                    if (selected.isNotEmpty()) Checkbox(checked = row.gid in selected, onCheckedChange = { onToggle(row.gid) }, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
                 }
             }
         }
     } else {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(rows, key = { it.gid }) { row ->
-                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (selected.isNotEmpty()) onToggle(row.gid) else onOpen(row) }, onLongClick = { onToggle(row.gid) }), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = row.gid in selected, onCheckedChange = { onToggle(row.gid) })
+                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (selected.isNotEmpty()) onToggle(row.gid) else onOpen(row) }, onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onToggle(row.gid) }), verticalAlignment = Alignment.CenterVertically) {
+                    if (selected.isNotEmpty()) Checkbox(checked = row.gid in selected, onCheckedChange = { onToggle(row.gid) })
                     GalleryCard(summary = row, onClick = { if (selected.isNotEmpty()) onToggle(row.gid) else onOpen(row) }, modifier = Modifier.weight(1f))
                 }
             }
@@ -270,7 +301,9 @@ private fun DownloadItem(title: String, status: DownloadStatus, downloadedPages:
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (status == DownloadStatus.COMPLETED && downloadedPages >= pageCount) TextButton(onClick = onOpenOffline) { Text(stringResource(R.string.library_open_offline)) }
             Text(stringResource(R.string.download_item_status, status.displayLabel(), downloadedPages, pageCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LinearProgressIndicator(progress = { if (pageCount > 0) (downloadedPages.toFloat() / pageCount).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth())
+            val progress = if (pageCount > 0) (downloadedPages.toFloat() / pageCount).coerceIn(0f, 1f) else 0f
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            Text(stringResource(R.string.download_item_percent, (progress * 100).toInt()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (status == DownloadStatus.PAUSED || status == DownloadStatus.FAILED) IconButton(onClick = onResume, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.cd_resume_download)) }

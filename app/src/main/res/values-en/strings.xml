@@ -64,5 +64,25 @@
     <string name="new_gallery_channel">New galleries</string>
     <string name="new_gallery_channel_desc">Periodic alerts for recently published galleries</string>
     <string name="new_gallery_notification_title">New galleries available</string>
+    <string name="new_gallery_notification_single">New gallery: %1$s</string>
     <string name="new_gallery_notification_text">%1$d new galleries found</string>
+    <string name="reader_page_not_downloaded">Page not downloaded</string>
+    <string name="reader_back_to_downloads">Back to downloads</string>
+    <string name="library_select_all">Select all</string>
+    <string name="library_columns">%1$d columns</string>
+    <string name="settings_brightness_system">Brightness: System</string>
+    <string name="settings_brightness_value">Brightness: %1$d%%</string>
+    <string name="settings_storage_available">Available space: %1$.0f MB</string>
+    <string name="search_clear_all">Clear all</string>
+    <string name="search_advanced_filters_active">Advanced filters</string>
+    <string name="search_date_no_results">No galleries found in this date range. Adjust the dates or clear the filter.</string>
+    <string name="detail_downloading">Downloading %1$d of %2$d pages</string>
+    <string name="detail_downloaded_size">Downloaded · %1$.1f MB</string>
+    <string name="detail_download_paused">Download paused</string>
+    <string name="detail_page_previews">Page previews</string>
+    <string name="reader_brightness">Brightness: %1$s</string>
+    <string name="reader_autoscroll_on">Auto-scroll: on</string>
+    <string name="reader_autoscroll_off">Auto-scroll: off</string>
+    <string name="cd_close">Close</string>
+    <string name="download_item_percent">%1$d%%</string>
 </resources>

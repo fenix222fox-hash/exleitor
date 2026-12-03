@@ -37,7 +37,8 @@ fun ZoomablePage(
     modifier: Modifier = Modifier,
     onImageSize: ((width: Int, height: Int) -> Unit)? = null,
     saturation: Float = 1f,
-    contrast: Float = 1f
+    contrast: Float = 1f,
+    onTap: () -> Unit = {}
 ) {
     var scale by remember(page.pageNumber) { mutableFloatStateOf(1f) }
     var offset by remember(page.pageNumber) { mutableStateOf(Offset.Zero) }
@@ -51,8 +52,6 @@ fun ZoomablePage(
                     val pointers = mutableMapOf<PointerId, Offset>()
                     var previousCentroid: Offset? = null
                     var previousDistance = 0f
-                    var zoomFactor = 1f
-                    var pan = Offset.Zero
 
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Main)
@@ -71,9 +70,13 @@ fun ZoomablePage(
                                 )
                                 val distance = hypot(first.x - second.x, first.y - second.y)
                                 if (previousDistance > 0f && distance > 0f) {
-                                    zoomFactor *= distance / previousDistance
+                                    scale = (scale * distance / previousDistance).coerceIn(1f, 5f)
+                                    if (scale <= 1f) offset = Offset.Zero
                                 }
-                                previousCentroid?.let { pan += centroid - it }
+                                previousCentroid?.let { previous ->
+                                    val delta = centroid - previous
+                                    offset = clampOffset(offset + delta, scale, size.width.toFloat(), size.height.toFloat())
+                                }
                                 previousCentroid = centroid
                                 previousDistance = distance
                                 active.forEach { it.consume() }
@@ -82,7 +85,9 @@ fun ZoomablePage(
                             pointers.size == 1 && scale > 1f -> {
                                 // Pan apenas quando ampliado; o pager não disputa o gesto.
                                 val current = pointers.values.first()
-                                previousCentroid?.let { pan += current - it }
+                                previousCentroid?.let { previous ->
+                                    offset = clampOffset(offset + current - previous, scale, size.width.toFloat(), size.height.toFloat())
+                                }
                                 previousCentroid = current
                                 previousDistance = 0f
                                 active.forEach { it.consume() }
@@ -99,26 +104,20 @@ fun ZoomablePage(
                         if (active.isEmpty()) break
                     }
 
-                    val nextScale = (scale * zoomFactor).coerceIn(1f, 5f)
-                    scale = nextScale
-                    if (nextScale <= 1f) {
-                        offset = Offset.Zero
-                    } else {
-                        offset += pan
-                    }
                 }
             }
             .pointerInput(page.pageNumber) {
                 detectTapGestures(
+                    onTap = { onTap() },
                     onDoubleTap = { tap ->
                         if (scale > 1f) {
                             scale = 1f
                             offset = Offset.Zero
                         } else {
                             scale = 2.5f
-                            offset = Offset(
-                                x = (size.width / 2 - tap.x) * 1.5f,
-                                y = (size.height / 2 - tap.y) * 1.5f
+                            offset = clampOffset(
+                                Offset((size.width / 2 - tap.x) * 1.5f, (size.height / 2 - tap.y) * 1.5f),
+                                scale, size.width.toFloat(), size.height.toFloat()
                             )
                         }
                     }
@@ -150,6 +149,12 @@ fun ZoomablePage(
             }
         )
     }
+}
+
+private fun clampOffset(offset: Offset, scale: Float, width: Float, height: Float): Offset {
+    val maxX = width * (scale - 1f) / 2f
+    val maxY = height * (scale - 1f) / 2f
+    return Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
 }
 
 private fun readerColorMatrix(saturation: Float, contrast: Float): ColorMatrix {

@@ -70,7 +70,8 @@ fun EmptyState(
     message: String,
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    actionEnabled: Boolean = true
 ) {
     Column(
         modifier = modifier.fillMaxSize().padding(32.dp),
@@ -92,7 +93,7 @@ fun EmptyState(
         )
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(20.dp))
-            Button(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) {
+            Button(onClick = onAction, enabled = actionEnabled, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(actionLabel)
             }
         }
@@ -113,6 +114,7 @@ fun ErrorState(
         message = error.error.displayMessage(),
         actionLabel = retryLabel,
         onAction = onRetry,
+        actionEnabled = (error.autoRetryCountdownSeconds ?: 0) <= 0,
         modifier = modifier
     )
 }

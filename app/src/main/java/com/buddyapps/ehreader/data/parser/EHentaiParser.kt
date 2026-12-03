@@ -21,36 +21,27 @@ data class ParsedPageBatch(
 class EHentaiParser {
 
     fun checkForErrorPage(html: String, sourceSite: SourceSite) {
-        val trimmed = html.trim()
-        if (trimmed.isEmpty()) {
-            if (sourceSite == SourceSite.EX_HENTAI) {
-                throw SourceException(SourceError.AuthRequired, "ExHentai retornou página vazia (login necessário)")
-            }
-            throw SourceException(SourceError.Blocked("Resposta vazia do servidor"))
+        if (html.isBlank()) {
+            if (sourceSite == SourceSite.EX_HENTAI) throw SourceException(SourceError.AuthRequired, "ExHentai retornou página vazia (login necessário)")
+            throw SourceException(SourceError.Unknown("Resposta vazia do servidor"))
         }
-
-        val lower = trimmed.lowercase()
-        when {
-            lower.contains("temporarily banned") ||
-                lower.contains("excessive") ||
-                lower.contains("opening pages too fast") ||
-                lower.contains("bandwidth limit exceeded") ||
-                lower.contains("509") && lower.contains("limit") -> {
-                throw SourceException(
-                    SourceError.RateLimited(
-                        retryAfterSeconds = 30,
-                        detail = "Limite de requisições atingido"
-                    )
-                )
-            }
-            lower.contains("this page requires you to log on") -> {
-                throw SourceException(SourceError.AuthRequired)
-            }
-            lower.contains("pining for the fjords") ||
-                lower.contains("gallery is not available") ||
-                lower.contains("your ip address") && lower.contains("blocked") -> {
-                throw SourceException(SourceError.Blocked("Conteúdo bloqueado ou indisponível"))
-            }
+        val doc = Jsoup.parse(html)
+        val hasGalleryContent = doc.select("table.itg, div.itg, #gdt, #gdc").isNotEmpty()
+        val errorText = doc.select("body > p, body > div > p, body > div").asSequence()
+            .map { it.text().trim().replace(Regex("\\s+"), " ") }
+            .filter { it.length in 12..320 }
+            .joinToString(" ")
+            .lowercase()
+        if (!hasGalleryContent && (errorText.contains("your ip address has been temporarily banned for excessive pageloads") ||
+                errorText.contains("you are opening pages too fast, thus placing a heavy load on the server") ||
+                errorText.contains("bandwidth limit exceeded"))) {
+            throw SourceException(SourceError.RateLimited(retryAfterSeconds = 30, detail = "Limite de requisições atingido"))
+        }
+        if (!hasGalleryContent && errorText.contains("this page requires you to log on")) {
+            throw SourceException(SourceError.AuthRequired)
+        }
+        if (!hasGalleryContent && (errorText.contains("pining for the fjords") || errorText.contains("gallery is not available"))) {
+            throw SourceException(SourceError.Unknown("Conteúdo não encontrado ou removido"))
         }
     }
 
@@ -66,6 +57,18 @@ class EHentaiParser {
         val items = mutableListOf<GallerySummary>()
         val seenGids = HashSet<Long>()
 
+        if (doc.selectFirst(Selectors.LIST_CONTAINER) == null) {
+            throw SourceException(SourceError.Unknown("A página não contém uma lista de galerias reconhecida"))
+        }
+        val pageText = doc.text().lowercase()
+        val listContainer = doc.selectFirst(Selectors.LIST_CONTAINER)
+        if (listContainer == null && listOf("no galleries found", "no results found", "no galleries to display")
+                .none(pageText::contains)) {
+            throw SourceException(SourceError.Unknown("A página não contém uma lista de galerias reconhecida"))
+        }
+        if (listContainer == null) {
+            return PagedGalleryResult(emptyList(), null, false)
+        }
         val gridCards = doc.select(Selectors.LIST_GRID_CARDS)
         if (gridCards.isNotEmpty()) {
             for (card in gridCards) {
@@ -102,7 +105,7 @@ class EHentaiParser {
 
         val mainTitle = doc.selectFirst(Selectors.DETAIL_TITLE_MAIN)?.text()?.trim().orEmpty()
         if (mainTitle.isBlank()) {
-            throw SourceException(SourceError.Blocked("Detalhes da galeria não encontrados"))
+            throw SourceException(SourceError.Unknown("Detalhes da galeria não encontrados (página removida ou layout alterado)"))
         }
         val subTitle = doc.selectFirst(Selectors.DETAIL_TITLE_SUB)?.text()?.trim().orEmpty()
         val coverUrl = extractDetailCoverUrl(doc)
@@ -119,20 +122,20 @@ class EHentaiParser {
         }
 
         val postedAt = metaMap["posted"].orEmpty()
-        val language = metaMap["language"]?.substringBefore(" ")?.trim().orEmpty()
+        val language = metaMap["language"]?.trim().orEmpty()
         val fileSize = metaMap["file size"].orEmpty()
         val pageCount = metaMap["length"]?.let {
-            Selectors.NUMBER_REGEX.find(it)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            Selectors.NUMBER_REGEX.find(it)?.groupValues?.getOrNull(1)?.replace(",", "")?.toIntOrNull()
         } ?: 0
 
         val favText = doc.selectFirst(Selectors.DETAIL_FAVORITE_COUNT)?.text()
             ?: metaMap["favorited"].orEmpty()
-        val favoriteCount = Selectors.NUMBER_REGEX.find(favText)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        val favoriteCount = Selectors.NUMBER_REGEX.find(favText)?.groupValues?.getOrNull(1)?.replace(",", "")?.toIntOrNull() ?: 0
 
         val ratingText = doc.selectFirst(Selectors.DETAIL_RATING_LABEL)?.text().orEmpty()
         val rating = Selectors.FLOAT_REGEX.find(ratingText)?.groupValues?.getOrNull(1)?.toFloatOrNull() ?: 0f
         val ratingCountText = doc.selectFirst(Selectors.DETAIL_RATING_COUNT)?.text().orEmpty()
-        val ratingCount = Selectors.NUMBER_REGEX.find(ratingCountText)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        val ratingCount = Selectors.NUMBER_REGEX.find(ratingCountText)?.groupValues?.getOrNull(1)?.replace(",", "")?.toIntOrNull() ?: 0
 
         val tags = mutableListOf<GalleryTag>()
         for (row in doc.select(Selectors.DETAIL_TAG_ROWS)) {
@@ -195,8 +198,9 @@ class EHentaiParser {
         val totalFromSummary = Selectors.TOTAL_IMAGES_REGEX.find(summaryText)
             ?.groupValues
             ?.getOrNull(1)
+            ?.replace(",", "")
             ?.toIntOrNull()
-            ?: pages.size
+            ?: 0
 
         return ParsedPageBatch(
             pages = pages.sortedBy { it.pageNumber },
@@ -231,7 +235,7 @@ class EHentaiParser {
         }
 
         if (chosenUrl.isNullOrBlank()) {
-            throw SourceException(SourceError.Blocked("URL da imagem não encontrada"))
+            throw SourceException(SourceError.Unknown("URL da imagem não encontrada; a página pode ter mudado ou expirado"))
         }
 
         return page.copy(

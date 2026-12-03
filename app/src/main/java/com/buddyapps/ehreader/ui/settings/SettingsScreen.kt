@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -90,6 +91,7 @@ fun SettingsScreen(
     val loginError by viewModel.loginError.collectAsStateWithLifecycle()
     val isLoggingIn by viewModel.isLoggingIn.collectAsStateWithLifecycle()
     val storageBytes by viewModel.storageBytes.collectAsStateWithLifecycle()
+    val availableBytes by viewModel.availableBytes.collectAsStateWithLifecycle()
     val sessionExpiration by viewModel.sessionExpiration.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { viewModel.refreshStorage() }
@@ -285,7 +287,11 @@ fun SettingsScreen(
             item {
                 SectionTitle(stringResource(R.string.settings_reading_title))
                 SingleChoiceRow(values = ReadingMode.entries, selected = settings.readingMode, onSelect = viewModel::setReadingMode, label = { it.displayLabel() })
-                Text(stringResource(R.string.settings_brightness, (settings.readerBrightness * 100).toInt()), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = if (settings.readerBrightness == -1f) stringResource(R.string.settings_brightness_system)
+                    else stringResource(R.string.settings_brightness_value, (settings.readerBrightness * 100).toInt()),
+                    style = MaterialTheme.typography.bodyMedium
+                )
                 Slider(value = settings.readerBrightness, onValueChange = viewModel::setReaderBrightness, valueRange = -1f..1f)
                 Text(stringResource(R.string.settings_saturation, settings.imageSaturation), style = MaterialTheme.typography.bodyMedium)
                 Slider(value = settings.imageSaturation, onValueChange = viewModel::setImageSaturation, valueRange = 0f..2f)
@@ -299,8 +305,8 @@ fun SettingsScreen(
             item {
                 SectionTitle(stringResource(R.string.settings_storage_title))
                 Text(stringResource(R.string.settings_storage_size, storageBytes / (1024f * 1024f)), style = MaterialTheme.typography.bodyMedium)
-                val available = android.os.StatFs(android.os.Environment.getDataDirectory().path).availableBytes
-                if (available < 512L * 1024L * 1024L) Text(stringResource(R.string.settings_storage_low), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.settings_storage_available, availableBytes / (1024f * 1024f)), style = MaterialTheme.typography.bodyMedium)
+                if (availableBytes < 512L * 1024L * 1024L) Text(stringResource(R.string.settings_storage_low), color = MaterialTheme.colorScheme.error)
                 OutlinedButton(onClick = viewModel::clearOldDownloads, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_storage_clear_old)) }
                 OutlinedButton(onClick = viewModel::clearImageCache, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_cache_clear)) }
             }
@@ -348,7 +354,7 @@ fun SettingsScreen(
                         title = { Text(stringResource(R.string.settings_login_title)) },
                         navigationIcon = {
                             IconButton(onClick = viewModel::cancelWebLogin) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close))
                             }
                         }
                     )
@@ -377,7 +383,9 @@ private fun SettingSwitch(label: Int, checked: Boolean, onChecked: (Boolean) -> 
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text = text, style = MaterialTheme.typography.titleMedium)
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+        Text(text = text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
+    }
 }
 
 @Composable

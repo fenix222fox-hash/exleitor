@@ -2,6 +2,7 @@ package com.buddyapps.ehreader.data.download
 
 import android.content.Context
 import androidx.work.Constraints
+import androidx.work.BackoffPolicy
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -13,6 +14,10 @@ import com.buddyapps.ehreader.data.repository.LibraryRepository
 import com.buddyapps.ehreader.domain.model.DownloadStatus
 import com.buddyapps.ehreader.domain.model.GalleryDetail
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -53,12 +58,18 @@ class DownloadManagerRepository @Inject constructor(
 
     suspend fun pauseDownload(gid: Long) {
         libraryDao.updateDownloadStatus(gid, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
-        workManager.cancelUniqueWork(GalleryDownloadWorker.uniqueWorkName(gid))
+        awaitCancellation(GalleryDownloadWorker.uniqueWorkName(gid))
     }
 
     suspend fun cancelAndDelete(gid: Long) {
-        workManager.cancelUniqueWork(GalleryDownloadWorker.uniqueWorkName(gid))
+        awaitCancellation(GalleryDownloadWorker.uniqueWorkName(gid))
         libraryRepository.deleteDownload(gid)
+    }
+
+    private suspend fun awaitCancellation(name: String) {
+        val operation = workManager.cancelUniqueWork(name)
+        withContext(Dispatchers.IO) { operation.result.get() }
+        workManager.getWorkInfosForUniqueWorkFlow(name).first { infos -> infos.isEmpty() || infos.all { it.state.isFinished } }
     }
 
     private fun enqueueWorker(gid: Long, token: String, title: String) {
@@ -75,6 +86,7 @@ class DownloadManagerRepository @Inject constructor(
         val request = OneTimeWorkRequestBuilder<GalleryDownloadWorker>()
             .setInputData(input)
             .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
 
         workManager.enqueueUniqueWork(

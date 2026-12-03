@@ -9,14 +9,15 @@ O parser (`EHentaiParser.kt`) é a única camada que os consome.
 
 | Constante | Seletor | Onde aparece | Uso |
 | --- | --- | --- | --- |
+| `LIST_CONTAINER` | `table.itg, div.itg` | Busca/listagem de galerias | Confirma que a resposta contém um contêiner de listagem; contêiner ausente vira erro de parsing, exceto mensagem de resultados vazios reconhecida. |
 | `LIST_GRID_CARDS` | `div.itg > div.gl1t` | Grade de miniaturas (`/?f_apply=...` com layout de grade) | Cartões de galeria na grade; tentado primeiro. |
-| `LIST_TABLE_ROWS` | `table.itg > tbody > tr, table.itg tr` | Tabela padrão/compacta/estendida | Linhas de galeria; `<th>` de cabeçalho é ignorado. |
+| `LIST_TABLE_ROWS` | `table.itg tr` | Tabela padrão/compacta/estendida | Linhas de galeria; `<th>` de cabeçalho é ignorado. |
 | `LIST_LINK` | `a[href*='/g/']` | Dentro de cada card/linha | Link para `/g/{gid}/{token}`; `gid`/`token` vêm de `GALLERY_URL_REGEX`. |
 | `LIST_TITLE` | `.glink, .gl4t` | Título da galeria | Texto do título; fallback para o texto do link. |
 | `LIST_CATEGORY` | `.cn, .cs` | Etiqueta de categoria | Corrida a `EhCategory.fromRaw`. |
-| `LIST_THUMB_IMG` | `.glthumb img, .gl2c img, .gl3t img, img` | Miniatura da capa | URL via `data-src` → `src`; `data:` é descartado. |
+| `LIST_THUMB_IMG` | `.glthumb img, .gl2c img, .gl3t img` | Miniatura da capa | URL via `data-src` → `src`; `data:` é descartado. |
 | `LIST_UPLOADER` | `.gl4c a, .gl5c a, .gl3e a` | Nome do uploader | Texto do publicador. |
-| `LIST_META_CONTAINER` | `.gl5c, .gl3e, .gl5t` | Metadados (nº de páginas) | `PAGES_COUNT_REGEX` extrai "N pages". |
+| `LIST_META_CONTAINER` | `.gl5c, .gl3e, .gl5t, .gl4c` | Metadados (nº de páginas) | `PAGES_COUNT_REGEX` extrai "N pages". |
 | `LIST_RATING_STAR` | `.ir` | Estrelas de avaliação | `BG_POSITION_REGEX` lê `background-position`. |
 | `LIST_TAG_PREVIEW` | `.gt, .gtl` | Tags curtas | `title` ou texto; até 6 entradas. |
 | `LIST_POSTED_TIME` | `div[id^='posted_']` | Data de postagem | Texto da data. |
@@ -27,7 +28,7 @@ O parser (`EHentaiParser.kt`) é a única camada que os consome.
 
 | Constante | Seletor | Onde aparece | Uso |
 | --- | --- | --- | --- |
-| `DETAIL_TITLE_MAIN` | `h1#gn` | Título principal | Obrigatório; se vazio, lança `Blocked`. |
+| `DETAIL_TITLE_MAIN` | `h1#gn` | Título principal | Obrigatório; ausente resulta em erro de parsing (`Unknown`), não em bloqueio. |
 | `DETAIL_TITLE_SUB` | `h1#gj` | Título alternativo (japonês) | Subtítulo. |
 | `DETAIL_COVER_DIV` | `#gd1 div[style]` | Capa em `background-image` | `CSS_URL_REGEX` extrai a URL. |
 | `DETAIL_COVER_IMG` | `#gd1 img` | Capa em `<img>` | Fallback da capa. |
@@ -68,15 +69,12 @@ O parser (`EHentaiParser.kt`) é a única camada que os consome.
 | `PAGE_URL_REGEX` | `/s/([0-9a-fA-F]+)/(\d+)-(\d+)` | Token da imagem e nº da página. |
 | `CSS_URL_REGEX` | `url\(['"]?([^'")]+)['"]?\)` | URLs em `background-image`. |
 | `BG_POSITION_REGEX` | `(-?\d+)px\s+(-?\d+)px` | Cálculo da nota a partir do sprite de estrelas. |
-| `NUMBER_REGEX` | `(\d+)` | Contagens inteiras. |
+| `NUMBER_REGEX` | `([\d,]+)` | Contagens inteiras; remove separadores de milhar antes de converter. |
 | `FLOAT_REGEX` | `(\d+(?:\.\d+)?)` | Nota decimal. |
-| `PAGES_COUNT_REGEX` | `(\d+)\s+pages?` | Nº de páginas na listagem. |
-| `TOTAL_IMAGES_REGEX` | `of\s+(\d+)\s+images?` | Total de imagens no resumo da galeria. |
+| `PAGES_COUNT_REGEX` | `([\d,]+)\s+pages?` | Nº de páginas na listagem. |
+| `TOTAL_IMAGES_REGEX` | `of\s+([\d,]+)\s+images?` | Total de imagens no resumo da galeria. |
 | `RELOAD_KEY_REGEX` | `nl\(['"]([^'"]+)['"]\)` | Chave de recarga do leitor. |
 
 ## Páginas de erro
 
-`checkForErrorPage` não usa seletores: procura texto no HTML bruto.
-`excesso`/`temporarily banned`/`bandwidth limit` → `RateLimited` (retry em 30 s),
-`requires you to log on` → `AuthRequired`, `pining for the fjords` → `Blocked`.
-Já o `RequestCoordinator` trata HTTP 429/403/503 e timeouts antes do parsing.
+`RequestCoordinator` verifica os códigos HTTP e redirecionamentos antes do parsing; ele trata 401, 403, 404/410, 429, 5xx e resposta excessiva. `checkForErrorPage` examina somente parágrafos/divs curtos de páginas sem marcadores de galeria, buscando as mensagens completas conhecidas de banimento/limite ou login. Texto semelhante em título, tags ou comentários de uma galeria não é erro. Uma lista sem contêiner e sem mensagem conhecida de resultados vazios retorna `Unknown`; uma lista com contêiner e sem cards/linhas é um resultado vazio legítimo.

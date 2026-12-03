@@ -7,12 +7,15 @@ import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.data.download.DownloadManagerRepository
 import com.buddyapps.ehreader.data.repository.LibraryRepository
 import com.buddyapps.ehreader.domain.model.GalleryDetail
+import com.buddyapps.ehreader.domain.model.GalleryPage
+import com.buddyapps.ehreader.domain.model.DownloadedGallery
 import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceException
 import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.domain.source.HentaiSource
 import com.buddyapps.ehreader.ui.common.RateLimitController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +43,17 @@ class GalleryDetailViewModel @Inject constructor(
     private val _state = MutableStateFlow<UiState<GalleryDetail>>(UiState.Loading)
     val state: StateFlow<UiState<GalleryDetail>> = _state.asStateFlow()
 
+    private val _previewPages = MutableStateFlow<List<GalleryPage>>(emptyList())
+    val previewPages: StateFlow<List<GalleryPage>> = _previewPages.asStateFlow()
+    val download: StateFlow<DownloadedGallery?> = library.observeDownload(gid)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val _downloadBytes = MutableStateFlow(0L)
+    val downloadBytes: StateFlow<Long> = _downloadBytes.asStateFlow()
+
+    fun refreshDownloadBytes() {
+        viewModelScope.launch { _downloadBytes.value = library.downloadedBytesForGallery(gid) }
+    }
+
     private val _messages = MutableSharedFlow<Int>(extraBufferCapacity = 4)
     val messages: SharedFlow<Int> = _messages.asSharedFlow()
 
@@ -66,8 +80,10 @@ class GalleryDetailViewModel @Inject constructor(
             try {
                 val detail = source.gallery(gid, token)
                 val savedPage = library.getLastReadPage(gid)
-                library.saveProgress(detail.toSummary(), savedPage)
+                library.saveProgress(detail, savedPage)
                 _state.value = UiState.Success(detail)
+                val preview = try { source.pages(gid, token, 0).pages } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { emptyList() }
+                _previewPages.value = preview
             } catch (e: SourceException) {
                 _state.value = UiState.Error(
                     error = e.error,
@@ -76,8 +92,12 @@ class GalleryDetailViewModel @Inject constructor(
                     } else null
                 )
                 rateLimit.handle(e.error)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: IOException) {
                 _state.value = UiState.Error(SourceError.Offline)
+            } catch (e: Exception) {
+                _state.value = UiState.Error(SourceError.Unknown(e.message.orEmpty()))
             }
         }
     }

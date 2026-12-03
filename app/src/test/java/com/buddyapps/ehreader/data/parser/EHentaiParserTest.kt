@@ -7,6 +7,7 @@ import com.buddyapps.ehreader.domain.model.SourceException
 import com.buddyapps.ehreader.domain.model.SourceSite
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -87,7 +88,7 @@ class EHentaiParserTest {
         assertEquals("Sub Title", detail.subtitle)
         assertEquals("https://ehgt.org/cover.jpg", detail.coverUrl)
         assertEquals(EhCategory.DOUJINSHI, detail.category)
-        assertEquals("Portuguese", detail.language)
+        assertEquals("Portuguese TR", detail.language)
         assertEquals(25, detail.pageCount)
         assertEquals(4.75f, detail.rating, 0.01f)
         assertEquals(1, detail.tags.size)
@@ -98,6 +99,35 @@ class EHentaiParserTest {
         assertEquals(25, batch.totalPagesFromSummary)
         assertEquals("aaaa1111", batch.pages[0].imageToken)
         assertEquals(2, batch.pages[1].pageNumber)
+    }
+
+    @Test
+    fun listParsingDistinguishesEmptyFromMalformedAndIgnoresErrorWordsInGalleryContent() {
+        val empty = parser.parseGalleryList("<html><body><table class=\"itg\"></table></body></html>", SourceSite.E_HENTAI)
+        assertTrue(empty.items.isEmpty())
+        assertFalse(empty.hasMore)
+
+        try {
+            parser.parseGalleryList("<html><body><p>Maintenance underway</p></body></html>", SourceSite.E_HENTAI)
+            fail("Expected parse error for missing list container")
+        } catch (e: SourceException) {
+            assertTrue(e.error is SourceError.Unknown)
+        }
+
+        val ordinaryTitle = """<table class="itg"><tr><td><a href="/g/123/abcdef/"><div class="glink">excessive</div></a></td></tr></table>"""
+        assertEquals(1, parser.parseGalleryList(ordinaryTitle, SourceSite.E_HENTAI).items.size)
+    }
+
+    @Test
+    fun commaSeparatedCountsParseAsWholeNumbers() {
+        val html = """<html><body><h1 id="gn">Title</h1><div id="gdd"><table>
+            <tr><td class="gdt1">Length:</td><td class="gdt2">12,345 pages</td></tr>
+            <tr><td class="gdt1">Favorited:</td><td class="gdt2">1,234 times</td></tr>
+            </table></div><span id="rating_count">12,345</span></body></html>"""
+        val detail = parser.parseGalleryDetail(html, 1L, "abc", SourceSite.E_HENTAI)
+        assertEquals(12345, detail.pageCount)
+        assertEquals(1234, detail.favoriteCount)
+        assertEquals(12345, detail.ratingCount)
     }
 
     @Test
@@ -122,7 +152,7 @@ class EHentaiParserTest {
         assertEquals("12345-678", resolved.reloadKey)
 
         try {
-            parser.checkForErrorPage("You are opening pages too fast!", SourceSite.E_HENTAI)
+            parser.checkForErrorPage("<html><body><p>You are opening pages too fast, thus placing a heavy load on the server.</p></body></html>", SourceSite.E_HENTAI)
             fail("Expected RateLimited exception")
         } catch (e: SourceException) {
             assertTrue(e.error is SourceError.RateLimited)

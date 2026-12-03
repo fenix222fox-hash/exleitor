@@ -15,6 +15,9 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -89,11 +92,14 @@ class RequestCoordinator @Inject constructor(
             } catch (e: SourceException) {
                 lastError = e
                 val retryable = e.error is SourceError.Timeout ||
-                    (e.error is SourceError.ServiceUnavailable && e.error.code != 503)
-                if (!retryable || attempt == MAX_ATTEMPTS - 1) {
-                    throw e
+                    (e.error is SourceError.ServiceUnavailable && e.error.code in RETRYABLE_HTTP_CODES) ||
+                    e.error is SourceError.RateLimited
+                if (!retryable || attempt == MAX_ATTEMPTS - 1) throw e
+                val waitMs = when (val error = e.error) {
+                    is SourceError.RateLimited -> error.retryAfterSeconds.coerceIn(1, MAX_RETRY_AFTER_SECONDS) * 1000L
+                    else -> BASE_BACKOFF_MS * (1L shl attempt)
                 }
-                delay(BASE_BACKOFF_MS * (1L shl attempt))
+                delay(waitMs)
                 attempt++
             }
         }
@@ -106,20 +112,45 @@ class RequestCoordinator @Inject constructor(
                 okHttpClient.newCall(request).execute().use { response ->
                     val code = response.code
                     val contentType = response.header("Content-Type").orEmpty()
-                    val bodyBytes = response.body?.bytes() ?: ByteArray(0)
-                    val bodyText = bodyBytes.toString(Charsets.UTF_8)
-
                     when (code) {
-                        429 -> throw SourceException(
-                            SourceError.RateLimited(
-                                retryAfterSeconds = response.header("Retry-After")?.toIntOrNull() ?: 30,
-                                detail = "HTTP 429"
-                            )
-                        )
-                        503 -> throw SourceException(SourceError.ServiceUnavailable(503))
-                        500, 502, 504 -> throw SourceException(SourceError.ServiceUnavailable(code))
+                        429 -> throw SourceException(SourceError.RateLimited(parseRetryAfter(response.header("Retry-After")), "HTTP 429"))
+                        401 -> throw SourceException(SourceError.AuthRequired, "HTTP 401")
                         403 -> throw SourceException(SourceError.Blocked("HTTP 403"))
+                        404, 410 -> throw SourceException(SourceError.Unknown("Conteúdo não encontrado (HTTP $code)"))
+                        500, 502, 503, 504 -> throw SourceException(SourceError.ServiceUnavailable(code))
                     }
+                    if (code !in 200..299) {
+                        throw SourceException(SourceError.Unknown("Resposta HTTP inesperada: $code"))
+                    }
+                    val finalUrl = response.request.url
+                    val expectedHosts = setOf("e-hentai.org", "www.e-hentai.org", "exhentai.org", "forums.e-hentai.org")
+                    if (request.url.host in expectedHosts && finalUrl.host !in expectedHosts) {
+                        throw SourceException(SourceError.Unknown("Redirecionamento para domínio inesperado"))
+                    }
+                    if (finalUrl.encodedPath.contains("captcha", ignoreCase = true) ||
+                        finalUrl.encodedPath.contains("login", ignoreCase = true) && !request.url.encodedPath.contains("login", ignoreCase = true) ||
+                        finalUrl.encodedQuery.orEmpty().contains("act=Login", ignoreCase = true)) {
+                        throw SourceException(SourceError.AuthRequired, "Redirecionado para login ou verificação")
+                    }
+                    val body = response.body
+                    if (body != null && body.contentLength() > MAX_RESPONSE_BYTES) {
+                        throw SourceException(SourceError.Unknown("Resposta excedeu o limite permitido"))
+                    }
+                    val bytes = body?.byteStream()?.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(16 * 1024)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > MAX_RESPONSE_BYTES) throw SourceException(SourceError.Unknown("Resposta excedeu o limite permitido"))
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    } ?: ByteArray(0)
+                    val charset = body?.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                    val bodyText = bytes.toString(charset)
 
                     // Sad panda or binary image returned on ExHentai when unauthenticated
                     if (contentType.startsWith("image/", ignoreCase = true)) {
@@ -129,7 +160,7 @@ class RequestCoordinator @Inject constructor(
                     HttpResponseData(
                         code = code,
                         body = bodyText,
-                        finalUrl = response.request.url.toString(),
+                        finalUrl = finalUrl.toString(),
                         contentType = contentType
                     )
                 }
@@ -148,6 +179,12 @@ class RequestCoordinator @Inject constructor(
             }
         }
 
+    private fun parseRetryAfter(value: String?): Int {
+        value?.trim()?.toLongOrNull()?.let { return it.coerceIn(1L, MAX_RETRY_AFTER_SECONDS.toLong()).toInt() }
+        val date = value?.let { runCatching { ZonedDateTime.parse(it, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant() }.getOrNull() }
+        return date?.let { ((it.toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(1000L) / 1000L).coerceAtMost(MAX_RETRY_AFTER_SECONDS.toLong()).toInt() } ?: 30
+    }
+
     companion object {
         const val REALISTIC_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36"
@@ -156,5 +193,8 @@ class RequestCoordinator @Inject constructor(
         private const val MAX_CONCURRENT_REQUESTS = 3
         private const val MAX_ATTEMPTS = 3
         private const val BASE_BACKOFF_MS = 700L
+        private const val MAX_RETRY_AFTER_SECONDS = 300
+        private const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+        private val RETRYABLE_HTTP_CODES = setOf(500, 502, 503, 504)
     }
 }

@@ -29,6 +29,7 @@ import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.domain.model.ThemeFlavor
 import com.buddyapps.ehreader.domain.model.ThemeMode
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,6 +68,8 @@ class SettingsViewModel @Inject constructor(
 
     private val _storageBytes = MutableStateFlow(0L)
     val storageBytes: StateFlow<Long> = _storageBytes.asStateFlow()
+    private val _availableBytes = MutableStateFlow(0L)
+    val availableBytes: StateFlow<Long> = _availableBytes.asStateFlow()
 
     private val _isLoggingIn = MutableStateFlow(false)
     val isLoggingIn: StateFlow<Boolean> = _isLoggingIn.asStateFlow()
@@ -85,10 +88,16 @@ class SettingsViewModel @Inject constructor(
 
     fun renewSession() {
         viewModelScope.launch {
-            val active = authRepository.renewSession()
-            _sessionExpiration.value = authRepository.authExpirationTime()
-            if (active) _message.value = R.string.settings_session_renewed
-            else _loginError.value = context.getString(R.string.settings_session_renew_failed)
+            try {
+                val active = authRepository.renewSession()
+                _sessionExpiration.value = authRepository.authExpirationTime()
+                if (active) _message.value = R.string.settings_session_renewed
+                else _loginError.value = context.getString(R.string.settings_session_renew_failed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _loginError.value = e.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.settings_session_renew_failed)
+            }
         }
     }
 
@@ -194,13 +203,17 @@ class SettingsViewModel @Inject constructor(
     fun setInterfaceLanguage(value: String) = settingsRepository.updateInterfaceLanguage(value)
 
     fun refreshStorage() {
-        viewModelScope.launch { _storageBytes.value = libraryRepository.downloadedStorageBytes() }
+        viewModelScope.launch(Dispatchers.IO) {
+            _storageBytes.value = libraryRepository.downloadedStorageBytes()
+            _availableBytes.value = android.os.StatFs(android.os.Environment.getDataDirectory().path).availableBytes
+        }
     }
 
     fun clearOldDownloads() {
         viewModelScope.launch {
             libraryRepository.clearOldDownloads()
             _storageBytes.value = libraryRepository.downloadedStorageBytes()
+            _availableBytes.value = android.os.StatFs(android.os.Environment.getDataDirectory().path).availableBytes
             _message.value = R.string.settings_storage_cleaned
         }
     }

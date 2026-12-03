@@ -9,6 +9,7 @@ import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.domain.source.HentaiSource
 import com.buddyapps.ehreader.ui.common.RateLimitController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,68 +19,63 @@ import java.io.IOException
 import javax.inject.Inject
 
 @HiltViewModel
-class PopularViewModel @Inject constructor(
-    private val source: HentaiSource
-) : ViewModel() {
-
+class PopularViewModel @Inject constructor(private val source: HentaiSource) : ViewModel() {
     private val _state = MutableStateFlow<UiState<List<GallerySummary>>>(UiState.Loading)
     val state: StateFlow<UiState<List<GallerySummary>>> = _state.asStateFlow()
-
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
-
+    private val _isLoadingMore = MutableStateFlow(false)
+    val isLoadingMore: StateFlow<Boolean> = _isLoadingMore.asStateFlow()
+    private val _endReached = MutableStateFlow(false)
+    val endReached: StateFlow<Boolean> = _endReached.asStateFlow()
+    private var cursor: String? = null
     private var loadJob: Job? = null
+    private val rateLimit = RateLimitController(scope = viewModelScope, onCountdown = ::setCountdown, onRetry = { load(true) })
 
-    private val rateLimit = RateLimitController(
-        scope = viewModelScope,
-        onCountdown = ::setCountdown,
-        onRetry = { load() }
-    )
-
-    init {
-        load()
+    init { load(true) }
+    fun retry() = load(true)
+    fun loadMore() {
+        if (_isLoadingMore.value || _endReached.value || _state.value !is UiState.Success) return
+        load(false)
     }
-
-    fun retry() = load()
 
     private fun setCountdown(seconds: Int?) {
         val current = _state.value
-        if (current is UiState.Error) {
-            _state.value = UiState.Error(current.error, seconds)
-        }
+        if (current is UiState.Error) _state.value = UiState.Error(current.error, seconds)
     }
 
-    private fun load() {
+    private fun load(refresh: Boolean) {
         loadJob?.cancel()
         rateLimit.cancel()
         loadJob = viewModelScope.launch {
-            _isRefreshing.value = _state.value is UiState.Success
-            if (_state.value !is UiState.Success) _state.value = UiState.Loading
+            _isRefreshing.value = refresh && _state.value is UiState.Success
+            if (refresh) {
+                cursor = null
+                _endReached.value = false
+                if (_state.value !is UiState.Success) _state.value = UiState.Loading
+            } else _isLoadingMore.value = true
             try {
-                val result = source.popular()
-                _state.value = if (result.items.isEmpty()) {
-                    UiState.Empty
-                } else {
-                    UiState.Success(result.items.distinctBy { it.gid })
-                }
+                val result = source.popular(cursor)
+                cursor = result.nextCursor
+                _endReached.value = !result.hasMore || result.nextCursor.isNullOrBlank()
+                val old = if (refresh) emptyList() else (_state.value as? UiState.Success<List<GallerySummary>>)?.data.orEmpty()
+                val items = (old + result.items).distinctBy { it.gid }
+                _state.value = if (items.isEmpty()) UiState.Empty else UiState.Success(items)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: SourceException) {
-                _state.value = UiState.Error(
-                    error = e.error,
-                    autoRetryCountdownSeconds = if (e.error is SourceError.RateLimited) {
-                        e.error.retryAfterSeconds
-                    } else null
-                )
+                _state.value = UiState.Error(e.error, (e.error as? SourceError.RateLimited)?.retryAfterSeconds)
                 rateLimit.handle(e.error)
             } catch (e: IOException) {
                 _state.value = UiState.Error(SourceError.Offline)
+            } catch (e: Exception) {
+                _state.value = UiState.Error(SourceError.Unknown(e.message.orEmpty()))
             } finally {
                 _isRefreshing.value = false
+                _isLoadingMore.value = false
             }
         }
     }
 
-    override fun onCleared() {
-        rateLimit.cancel()
-        super.onCleared()
-    }
+    override fun onCleared() { rateLimit.cancel(); super.onCleared() }
 }
