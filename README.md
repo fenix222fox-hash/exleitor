@@ -1,57 +1,69 @@
-# ExLeitor
+<p align="center">
+  <img src="docs/images/app-icon.png" alt="Ícone do ExLeitor" width="192" />
+</p>
 
-Leitor Android para E-Hentai/ExHentai, escrito em Kotlin com Jetpack Compose e Material 3.
-Busca, detalhe de galeria, leitor com zoom e downloads para leitura offline.
-O parsing é próprio (Jsoup): a app não usa biblioteca de scraping pronta.
+<h1 align="center">ExLeitor</h1>
 
-## Requisitos
+<p align="center">Leitor Android para E-Hentai e ExHentai, feito em Kotlin, Jetpack Compose e Material 3.</p>
 
-- JDK 17
-- Android SDK com `platforms/android-36`, `build-tools/36.1.0` e `platform-tools`
-- Internet para o Gradle baixar as dependências na primeira compilação
+<p align="center">
+  <a href="https://github.com/fenix222fox-hash/exleitor/releases/latest">⬇️ Baixar APK mais recente</a>
+  · Android 8.0 ou superior
+</p>
+
+O app oferece busca e navegação por galerias, detalhes com tags, leitura com zoom e downloads para acesso offline. O parsing das páginas é implementado no próprio projeto com Jsoup.
+
+## Telas
+
+<p align="center">
+  <img src="docs/screenshots/01-browse.jpg" alt="Busca e lista de galerias" width="220" />
+  <img src="docs/screenshots/02-popular.jpg" alt="Galerias populares" width="220" />
+  <img src="docs/screenshots/03-library.jpg" alt="Biblioteca" width="220" />
+</p>
+
+<p align="center"><em>Busca, populares e biblioteca</em></p>
+
+<p align="center">
+  <img src="docs/screenshots/04-appearance.jpg" alt="Ajustes de aparência e idioma" width="220" />
+  <img src="docs/screenshots/05-reader.jpg" alt="Ajustes do leitor" width="220" />
+  <img src="docs/screenshots/06-downloads.jpg" alt="Downloads, notificações e backup" width="220" />
+</p>
+
+<p align="center"><em>Ajustes: aparência, leitor e downloads</em></p>
+
+## Recursos
+
+- Busca por galerias, tags e artistas, além da lista de populares.
+- Detalhes com capa, tags, artistas, tradutores e contagem de páginas.
+- Leitor horizontal com zoom e modo contínuo vertical.
+- Biblioteca com favoritos, histórico de leitura e downloads.
+- Login pelo formulário oficial dentro do app e seleção entre E-Hentai e ExHentai.
+- Pasta de downloads personalizada, preferências de leitura e backup da biblioteca.
+- Interface em Material 3, cores dinâmicas e suporte a tema claro e escuro.
 
 ## Compilar
+
+Requisitos: JDK 17 e Android SDK com `platforms/android-36`, `build-tools/36.1.0` e `platform-tools`.
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-O APK fica em `app/build/outputs/apk/debug/app-debug.apk`.
-
-Para gerar um release assinado, crie `keystore.properties` na raiz:
-
-```properties
-storeFile=release.jks
-storePassword=...
-keyAlias=exleitor
-keyPassword=...
-```
-
-e rode:
-
-```bash
-./gradlew assembleRelease
-```
+O APK de desenvolvimento fica em `app/build/outputs/apk/debug/app-debug.apk`. Para um release assinado, configure `keystore.properties` na raiz do projeto e rode `./gradlew assembleRelease`.
 
 ## Estrutura
 
 - `app/src/main/java/com/buddyapps/ehreader/data/network` — OkHttp com cookies persistentes, User-Agent, referer, concorrência limitada, backoff e detecção de 429/403/503.
-- `data/parser` — `Selectors.kt` (todos os seletores) e `EHentaiParser.kt` (uma função por tipo de página).
-- `data/source` — `HentaiSource` + `EHentaiSource` (blocos de 20 páginas e cache de URLs resolvidas).
-- `data/local`, `data/download` — Room (favoritos, histórico, progresso, downloads) e WorkManager.
-- `domain/model` — modelos, `UiState` e erros de fonte.
-- `ui/search`, `ui/popular`, `ui/gallery`, `ui/reader`, `ui/library`, `ui/settings` — cada tela com ViewModel + `StateFlow`.
-- `ui/navigation` — rotas tipadas (`@Serializable`) com transição de container compartilhada entre card e detalhe.
-
-## Configuração
-
-Em **Ajustes** é possível entrar com usuário/senha do ExHentai (credenciais em
-`EncryptedSharedPreferences`), alternar entre E-Hentai e ExHentai, escolher
-cor dinâmica/estática, modo claro/escuro, qualidade de imagem e modo de leitura.
+- `data/parser` — `Selectors.kt` centraliza os seletores; `EHentaiParser.kt` tem funções por tipo de página.
+- `data/source` — `HentaiSource` e `EHentaiSource`, com páginas carregadas em blocos e cache de URLs resolvidas.
+- `data/local`, `data/download` — Room (favoritos, histórico, progresso e downloads) e WorkManager.
+- `ui/search`, `ui/popular`, `ui/gallery`, `ui/reader`, `ui/library`, `ui/settings` — telas com ViewModel e `StateFlow`.
+- `ui/navigation` — navegação tipada com transição de container compartilhada entre card e detalhe.
 
 ## Documentação
 
-Os seletores usados no parsing e o local onde aparecem estão em [docs/selectors.md](docs/selectors.md).
+- [Seletores usados no parsing](docs/selectors.md)
+- [Correções das versões anteriores](docs/fixes.md)
+- [Notas do release 1.1.3](docs/release-notes-v1.1.3.md)
 
-> Este app é apenas um cliente de leitura. O acesso ao catálogo depende das regras
-> e da disponibilidade do site de origem, e o conteúdo é destinado a maiores de 18 anos.
+> Este app é apenas um cliente de leitura. O acesso ao catálogo depende das regras e da disponibilidade dos sites de origem. O conteúdo é destinado a maiores de 18 anos.
