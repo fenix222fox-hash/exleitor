@@ -60,6 +60,7 @@ import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.ImageQuality
 import com.buddyapps.ehreader.domain.model.ReadingMode
 import com.buddyapps.ehreader.domain.model.SourceSite
+import com.buddyapps.ehreader.domain.model.GalleryListLayout
 import com.buddyapps.ehreader.domain.model.ThemeFlavor
 import com.buddyapps.ehreader.domain.model.ThemeMode
 import com.buddyapps.ehreader.BuildConfig
@@ -262,6 +263,14 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp)
                 )
+                SectionTitle(stringResource(R.string.settings_gallery_layout_title))
+                SingleChoiceRow(
+                    values = GalleryListLayout.entries,
+                    selected = settings.galleryListLayout,
+                    onSelect = viewModel::setGalleryListLayout,
+                    label = { it.displayLabel() }
+                )
+                Text(stringResource(R.string.settings_gallery_layout_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             }
 

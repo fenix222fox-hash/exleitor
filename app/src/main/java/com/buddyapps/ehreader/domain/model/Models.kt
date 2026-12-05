@@ -59,6 +59,11 @@ enum class ReadingMode {
     VERTICAL
 }
 
+enum class GalleryListLayout(val inlineSet: String) {
+    COMPACT("dm_l"),
+    EXTENDED("dm_e")
+}
+
 data class SearchFilter(
     val query: String = "",
     val categories: Set<EhCategory> = emptySet(),

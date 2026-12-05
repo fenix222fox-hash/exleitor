@@ -42,6 +42,7 @@ class EHentaiSource @Inject constructor(
     override suspend fun search(filter: SearchFilter, cursor: String?): PagedGalleryResult {
         val site = currentSite()
         val urlBuilder = site.baseUrl.toHttpUrl().newBuilder()
+            .addQueryParameter("inline_set", settingsRepository.settings.value.galleryListLayout.inlineSet)
 
         val query = filter.effectiveQuery()
         if (query.isNotBlank()) {
@@ -76,6 +77,7 @@ class EHentaiSource @Inject constructor(
     override suspend fun popular(cursor: String?): PagedGalleryResult {
         val site = currentSite()
         val builder = "${site.baseUrl}/popular".toHttpUrl().newBuilder()
+            .addQueryParameter("inline_set", settingsRepository.settings.value.galleryListLayout.inlineSet)
         if (!cursor.isNullOrBlank()) {
             if (cursor.startsWith("page:")) builder.addQueryParameter("page", cursor.removePrefix("page:"))
             else builder.addQueryParameter("next", cursor)

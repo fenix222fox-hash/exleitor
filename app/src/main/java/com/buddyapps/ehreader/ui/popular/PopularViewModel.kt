@@ -2,6 +2,7 @@ package com.buddyapps.ehreader.ui.popular
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.buddyapps.ehreader.data.settings.SettingsRepository
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticOperation
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticOutcome
@@ -19,12 +20,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
 
 @HiltViewModel
-class PopularViewModel @Inject constructor(private val source: HentaiSource, private val diagnostics: DiagnosticLogger) : ViewModel() {
+class PopularViewModel @Inject constructor(private val source: HentaiSource, private val settings: SettingsRepository, private val diagnostics: DiagnosticLogger) : ViewModel() {
     private val _state = MutableStateFlow<UiState<List<GallerySummary>>>(UiState.Loading)
     val state: StateFlow<UiState<List<GallerySummary>>> = _state.asStateFlow()
     private val _isRefreshing = MutableStateFlow(false)
@@ -37,7 +41,16 @@ class PopularViewModel @Inject constructor(private val source: HentaiSource, pri
     private var loadJob: Job? = null
     private val rateLimit = RateLimitController(scope = viewModelScope, onCountdown = ::setCountdown, onRetry = { load(true) })
 
-    init { load(true) }
+    init {
+        load(true)
+        viewModelScope.launch {
+            settings.settings
+                .map { it.sourceSite to it.galleryListLayout }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { load(true) }
+        }
+    }
     fun retry() = load(true)
     fun loadMore() {
         if (_isLoadingMore.value || _endReached.value || _state.value !is UiState.Success) return

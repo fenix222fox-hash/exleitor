@@ -6,6 +6,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.buddyapps.ehreader.domain.model.AppSettings
 import com.buddyapps.ehreader.domain.model.ImageQuality
+import com.buddyapps.ehreader.domain.model.GalleryListLayout
 import com.buddyapps.ehreader.domain.model.ReadingMode
 import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.domain.model.ThemeFlavor
@@ -91,6 +92,9 @@ class SettingsRepository @Inject constructor(
         val site = prefs.getString(KEY_SOURCE_SITE, null)
             ?.let { runCatching { SourceSite.valueOf(it) }.getOrNull() }
             ?: SourceSite.E_HENTAI
+        val listLayout = prefs.getString(KEY_GALLERY_LIST_LAYOUT, null)
+            ?.let { runCatching { GalleryListLayout.valueOf(it) }.getOrNull() }
+            ?: GalleryListLayout.EXTENDED
         val flavor = prefs.getString(KEY_THEME_FLAVOR, null)
             ?.let { runCatching { ThemeFlavor.valueOf(it) }.getOrNull() }
             ?: ThemeFlavor.DYNAMIC
@@ -106,6 +110,7 @@ class SettingsRepository @Inject constructor(
 
         return AppSettings(
             sourceSite = site,
+            galleryListLayout = listLayout,
             themeFlavor = flavor,
             themeMode = mode,
             imageQuality = quality,
@@ -125,6 +130,11 @@ class SettingsRepository @Inject constructor(
     fun updateSourceSite(site: SourceSite) {
         prefs.edit().putString(KEY_SOURCE_SITE, site.name).apply()
         _settings.value = _settings.value.copy(sourceSite = site)
+    }
+
+    fun updateGalleryListLayout(layout: GalleryListLayout) {
+        prefs.edit().putString(KEY_GALLERY_LIST_LAYOUT, layout.name).apply()
+        _settings.value = _settings.value.copy(galleryListLayout = layout)
     }
 
     fun updateThemeFlavor(flavor: ThemeFlavor) {
@@ -196,6 +206,7 @@ class SettingsRepository @Inject constructor(
         private const val ENCRYPTED_PREFS_NAME = "eh_reader_secure_prefs"
         private const val KEY_SOURCE_SITE = "source_site"
         private const val KEY_THEME_FLAVOR = "theme_flavor"
+        private const val KEY_GALLERY_LIST_LAYOUT = "gallery_list_layout"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_IMAGE_QUALITY = "image_quality"
         private const val KEY_READING_MODE = "reading_mode"

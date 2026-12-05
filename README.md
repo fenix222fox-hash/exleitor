@@ -34,6 +34,7 @@ O app oferece busca e navegação por galerias, detalhes com tags, leitura com z
 ## Recursos
 
 - Busca por galerias, tags e artistas, além da lista de populares.
+- Layout de galerias configurável: Compacto ou Estendido com miniaturas.
 - Detalhes com capa, tags, artistas, tradutores e contagem de páginas.
 - Leitor horizontal com zoom e modo contínuo vertical.
 - Biblioteca com favoritos, histórico de leitura e downloads.

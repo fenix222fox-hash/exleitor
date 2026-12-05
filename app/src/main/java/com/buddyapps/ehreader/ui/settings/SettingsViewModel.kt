@@ -25,6 +25,7 @@ import com.buddyapps.ehreader.data.network.LoginResult
 import com.buddyapps.ehreader.data.settings.SettingsRepository
 import com.buddyapps.ehreader.domain.model.AppSettings
 import com.buddyapps.ehreader.domain.model.ImageQuality
+import com.buddyapps.ehreader.domain.model.GalleryListLayout
 import com.buddyapps.ehreader.domain.model.LoginStatus
 import com.buddyapps.ehreader.domain.model.ReadingMode
 import com.buddyapps.ehreader.domain.model.SourceError
@@ -192,6 +193,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setSourceSite(site: SourceSite) = updateSetting { settingsRepository.updateSourceSite(site) }
+    fun setGalleryListLayout(layout: GalleryListLayout) = updateSetting { settingsRepository.updateGalleryListLayout(layout) }
     fun setThemeFlavor(flavor: ThemeFlavor) = updateSetting { settingsRepository.updateThemeFlavor(flavor) }
     fun setThemeMode(mode: ThemeMode) = updateSetting { settingsRepository.updateThemeMode(mode) }
     fun setImageQuality(quality: ImageQuality) = updateSetting { settingsRepository.updateImageQuality(quality) }
@@ -241,7 +243,7 @@ class SettingsViewModel @Inject constructor(
                 libraryDao.getAllGalleries().forEach { row -> galleries.put(row.toJson()) }
                 val config = JSONObject().apply {
                     val s = settingsRepository.settings.value
-                    put("sourceSite", s.sourceSite.name); put("themeFlavor", s.themeFlavor.name)
+                    put("sourceSite", s.sourceSite.name); put("galleryListLayout", s.galleryListLayout.name); put("themeFlavor", s.themeFlavor.name)
                     put("themeMode", s.themeMode.name); put("imageQuality", s.imageQuality.name)
                     put("readingMode", s.readingMode.name); put("interfaceLanguage", s.interfaceLanguage)
                     put("notifyDownloadComplete", s.notifyDownloadComplete); put("notifyDownloadFailure", s.notifyDownloadFailure)
@@ -291,6 +293,7 @@ class SettingsViewModel @Inject constructor(
                 diagnostics.record(DiagnosticOperation.BACKUP, DiagnosticOutcome.SUCCESS)
                 payload.optJSONObject("settings")?.let { config ->
                     runCatching { settingsRepository.updateSourceSite(com.buddyapps.ehreader.domain.model.SourceSite.valueOf(config.optString("sourceSite"))) }
+                    runCatching { settingsRepository.updateGalleryListLayout(com.buddyapps.ehreader.domain.model.GalleryListLayout.valueOf(config.optString("galleryListLayout", "EXTENDED"))) }
                     runCatching { settingsRepository.updateThemeFlavor(com.buddyapps.ehreader.domain.model.ThemeFlavor.valueOf(config.optString("themeFlavor"))) }
                     runCatching { settingsRepository.updateThemeMode(com.buddyapps.ehreader.domain.model.ThemeMode.valueOf(config.optString("themeMode"))) }
                     runCatching { settingsRepository.updateImageQuality(com.buddyapps.ehreader.domain.model.ImageQuality.valueOf(config.optString("imageQuality"))) }

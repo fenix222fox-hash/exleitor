@@ -23,6 +23,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
@@ -83,6 +86,13 @@ class SearchViewModel @Inject constructor(
 
     init {
         load(refresh = true)
+        viewModelScope.launch {
+            settings.settings
+                .map { it.sourceSite to it.galleryListLayout }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { load(refresh = true) }
+        }
     }
 
     fun onQueryChange(value: String) {

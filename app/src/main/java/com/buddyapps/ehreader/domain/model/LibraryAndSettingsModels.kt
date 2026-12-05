@@ -40,6 +40,7 @@ data class LoginStatus(
 
 data class AppSettings(
     val sourceSite: SourceSite = SourceSite.E_HENTAI,
+    val galleryListLayout: GalleryListLayout = GalleryListLayout.EXTENDED,
     val themeFlavor: ThemeFlavor = ThemeFlavor.DYNAMIC,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val imageQuality: ImageQuality = ImageQuality.STANDARD,

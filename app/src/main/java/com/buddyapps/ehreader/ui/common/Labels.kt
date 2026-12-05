@@ -6,6 +6,7 @@ import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.DownloadStatus
 import com.buddyapps.ehreader.domain.model.EhCategory
 import com.buddyapps.ehreader.domain.model.ImageQuality
+import com.buddyapps.ehreader.domain.model.GalleryListLayout
 import com.buddyapps.ehreader.domain.model.ReadingMode
 import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceSite
@@ -83,3 +84,8 @@ fun SourceError.displayMessage(): String = when (this) {
     SourceError.AuthRequired -> stringResource(R.string.error_auth_required)
     is SourceError.Unknown -> stringResource(R.string.error_unknown, detail.ifBlank { stringResource(R.string.error_unknown_detail) })
 }
+
+@Composable
+fun GalleryListLayout.displayLabel(): String = stringResource(
+    if (this == GalleryListLayout.EXTENDED) R.string.settings_gallery_layout_extended else R.string.settings_gallery_layout_compact
+)

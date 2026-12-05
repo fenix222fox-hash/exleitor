@@ -16,6 +16,10 @@
     <string name="settings_session_renewed">Session renewed</string><string name="settings_session_renew_failed">Could not renew. Sign in again on the site.</string>
     <string name="settings_site_title">Catalog source</string><string name="settings_site_ehentai">E-Hentai</string><string name="settings_site_exhentai">ExHentai</string>
     <string name="settings_site_warning">ExHentai requires login and has a different catalog. Some titles may only appear on one site.</string>
+    <string name="settings_gallery_layout_title">Gallery layout</string>
+    <string name="settings_gallery_layout_desc">Extended mode includes thumbnails and more details. E-Hentai may keep Popular in compact mode.</string>
+    <string name="settings_gallery_layout_compact">Compact</string>
+    <string name="settings_gallery_layout_extended">Extended (with covers)</string>
     <string name="settings_download_folder_title">Download folder</string><string name="settings_download_folder_default">Using the app image folder.</string>
     <string name="settings_download_folder_custom">New downloads will be saved in the selected folder.</string>
     <string name="settings_download_folder_choose">Choose folder</string><string name="settings_download_folder_reset">Use app folder</string>

@@ -126,6 +126,10 @@
     <string name="settings_site_ehentai">E-Hentai</string>
     <string name="settings_site_exhentai">ExHentai</string>
     <string name="settings_site_warning">O ExHentai exige login e possui um catálogo diferente do E-Hentai. Alguns títulos podem não aparecer em um ou outro.</string>
+    <string name="settings_gallery_layout_title">Layout das galerias</string>
+    <string name="settings_gallery_layout_desc">O modo estendido inclui miniaturas e mais detalhes. O E-Hentai pode manter Populares no modo compacto.</string>
+    <string name="settings_gallery_layout_compact">Compacto</string>
+    <string name="settings_gallery_layout_extended">Estendido (com capas)</string>
     <string name="settings_download_folder_title">Pasta de downloads</string>
     <string name="settings_download_folder_default">Usando a pasta de imagens do app.</string>
     <string name="settings_download_folder_custom">Os próximos downloads serão salvos na pasta escolhida.</string>
