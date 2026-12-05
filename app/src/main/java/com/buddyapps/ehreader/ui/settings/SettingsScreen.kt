@@ -62,6 +62,7 @@ import com.buddyapps.ehreader.domain.model.ReadingMode
 import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.domain.model.ThemeFlavor
 import com.buddyapps.ehreader.domain.model.ThemeMode
+import com.buddyapps.ehreader.BuildConfig
 import com.buddyapps.ehreader.ui.common.displayLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,6 +79,7 @@ fun SettingsScreen(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) viewModel.setNotifyUpdates(true)
     }
+    val diagnosticsPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> uri?.let(viewModel::exportDiagnostics) }
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(viewModel::exportBackup) }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importBackup) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -372,6 +374,16 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
+
+            if (selectedCategory == 3 && BuildConfig.BETA_DIAGNOSTICS) {
+                item {
+                    SectionTitle(stringResource(R.string.settings_diagnostics_title))
+                    Text(stringResource(R.string.settings_diagnostics_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = { diagnosticsPicker.launch("exleitor-beta-logs.txt") }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.settings_diagnostics_export))
+                    }
+                }
             }
 
             if (selectedCategory == 3) {

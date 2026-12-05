@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+val betaVersionName = "1.1.4-beta.3"
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
@@ -24,8 +25,9 @@ android {
         applicationId = "com.buddyapps.ehreader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.1.4-beta.2"
+        versionCode = 12
+        versionName = betaVersionName
+        buildConfigField("boolean", "BETA_DIAGNOSTICS", "${betaVersionName.contains("beta")}")
     }
 
     signingConfigs {

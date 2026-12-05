@@ -6,6 +6,10 @@ import androidx.work.Configuration
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.buddyapps.ehreader.data.network.ImageRetryInterceptor
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOperation
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOutcome
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticDetail
 import com.buddyapps.ehreader.data.repository.LibraryRepository
 import com.buddyapps.ehreader.data.settings.SettingsRepository
 import com.buddyapps.ehreader.data.notification.NewGalleryNotificationScheduler
@@ -27,6 +31,9 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
     lateinit var okHttpClient: OkHttpClient
 
     @Inject
+    lateinit var diagnosticLogger: DiagnosticLogger
+
+    @Inject
     lateinit var libraryRepository: LibraryRepository
 
     @Inject
@@ -36,6 +43,7 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        diagnosticLogger.record(DiagnosticOperation.APP_START, DiagnosticOutcome.SUCCESS)
         // Reescreve a existência dos downloads já salvos após a mudança de diretório.
         appScope.launch { runCatching { libraryRepository.migrateLegacyDownloadFiles() } }
         NewGalleryNotificationScheduler.update(this, settingsRepository.settings.value.notifyUpdates)
@@ -48,7 +56,10 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
-            .okHttpClient(okHttpClient.newBuilder().addInterceptor(ImageRetryInterceptor()).build())
+            .okHttpClient(okHttpClient.newBuilder().addInterceptor(ImageRetryInterceptor(
+                onRetry = { diagnosticLogger.record(DiagnosticOperation.BETA_IMAGE_RETRY, DiagnosticOutcome.RETRY, if (it == 0) DiagnosticDetail.CONNECTION else DiagnosticDetail.TRANSIENT_HTTP) },
+                onFailure = { code -> diagnosticLogger.record(DiagnosticOperation.IMAGE_RESOLVE, when (code) { 401 -> DiagnosticOutcome.AUTH_REQUIRED; 403 -> DiagnosticOutcome.BLOCKED; 429 -> DiagnosticOutcome.RATE_LIMITED; 0 -> DiagnosticOutcome.OFFLINE; else -> DiagnosticOutcome.ERROR }, if (code == 0) DiagnosticDetail.CONNECTION else DiagnosticDetail.HTTP_OTHER) }
+            )).build())
             .crossfade(true)
             .build()
     }

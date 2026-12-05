@@ -10,6 +10,11 @@ import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceException
 import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.data.settings.SettingsRepository
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOperation
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOutcome
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticDetail
+import com.buddyapps.ehreader.data.diagnostics.toDiagnosticOutcome
 import com.buddyapps.ehreader.domain.source.HentaiSource
 import com.buddyapps.ehreader.ui.common.RateLimitController
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,7 +30,8 @@ import javax.inject.Inject
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val source: HentaiSource,
-    private val settings: SettingsRepository
+    private val settings: SettingsRepository,
+    private val diagnostics: DiagnosticLogger
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
@@ -174,6 +180,7 @@ class SearchViewModel @Inject constructor(
         loadJob?.cancel()
         rateLimit.cancel()
         loadJob = viewModelScope.launch {
+            diagnostics.record(DiagnosticOperation.SEARCH, DiagnosticOutcome.START, DiagnosticDetail.THUMBNAIL_BATCH)
             if (refresh) {
                 cursor = null
                 _endReached.value = false
@@ -204,7 +211,9 @@ class SearchViewModel @Inject constructor(
                 }
                 val items = (existing + filtered).distinctBy { it.gid }
                 _state.value = if (items.isEmpty() && !filter.hasPublishedPeriod()) UiState.Empty else UiState.Success(items)
+                diagnostics.record(DiagnosticOperation.SEARCH, if (items.isEmpty()) DiagnosticOutcome.EMPTY else DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH)
             } catch (e: SourceException) {
+                diagnostics.record(DiagnosticOperation.SEARCH, e.error.toDiagnosticOutcome())
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) {
                     _state.value = UiState.Error(
                         error = e.error,
@@ -219,6 +228,7 @@ class SearchViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
+                diagnostics.record(DiagnosticOperation.SEARCH, DiagnosticOutcome.OFFLINE)
                 val error = SourceError.Offline
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) {
                     _state.value = UiState.Error(error)
@@ -226,6 +236,7 @@ class SearchViewModel @Inject constructor(
                     _loadMoreError.value = error
                 }
             } catch (e: Exception) {
+                diagnostics.record(DiagnosticOperation.SEARCH, DiagnosticOutcome.ERROR)
                 val error = SourceError.Unknown(e.message.orEmpty())
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) _state.value = UiState.Error(error)
                 else _loadMoreError.value = error

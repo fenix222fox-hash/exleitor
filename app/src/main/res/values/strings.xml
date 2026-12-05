@@ -167,6 +167,12 @@
     <string name="new_gallery_notification_title">Novas galerias disponíveis</string>
     <string name="new_gallery_notification_single">Nova galeria: %1$s</string>
     <string name="new_gallery_notification_text">%1$d novas galerias encontradas</string>
+    <string name="settings_diagnostics_title">Logs de diagnóstico (beta)</string>
+    <string name="settings_diagnostics_desc">Salva um arquivo com eventos de busca, populares, galeria, leitura, downloads e erros. Não inclui consultas, títulos, URLs, cookies ou senhas. Depois de salvar, escolha um app para compartilhar; o envio só acontece se você confirmar no app escolhido.</string>
+    <string name="settings_diagnostics_export">Salvar e compartilhar logs</string>
+    <string name="settings_diagnostics_share">Compartilhar logs de diagnóstico</string>
+    <string name="settings_diagnostics_saved">Logs salvos</string>
+    <string name="settings_diagnostics_failed">Não foi possível salvar os logs</string>
     <string name="settings_backup_title">Backup e restauração</string>
     <string name="settings_backup_desc">Exporta favoritos, histórico e preferências em JSON. Guarde o arquivo em outro dispositivo ou serviço de nuvem.</string>
     <string name="settings_backup_export">Salvar backup</string>

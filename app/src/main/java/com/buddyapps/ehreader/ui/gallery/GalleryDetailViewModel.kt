@@ -6,6 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.data.download.DownloadManagerRepository
 import com.buddyapps.ehreader.data.repository.LibraryRepository
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOperation
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOutcome
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticDetail
+import com.buddyapps.ehreader.data.diagnostics.toDiagnosticOutcome
 import com.buddyapps.ehreader.domain.model.GalleryDetail
 import com.buddyapps.ehreader.domain.model.GalleryPage
 import com.buddyapps.ehreader.domain.model.DownloadedGallery
@@ -34,6 +39,7 @@ class GalleryDetailViewModel @Inject constructor(
     private val source: HentaiSource,
     private val library: LibraryRepository,
     private val downloadManager: DownloadManagerRepository,
+    private val diagnostics: DiagnosticLogger,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -76,15 +82,18 @@ class GalleryDetailViewModel @Inject constructor(
         loadJob?.cancel()
         rateLimit.cancel()
         loadJob = viewModelScope.launch {
+            diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, DiagnosticOutcome.START)
             _state.value = UiState.Loading
             try {
                 val detail = source.gallery(gid, token)
                 val savedPage = library.getLastReadPage(gid)
                 library.saveProgress(detail, savedPage)
                 _state.value = UiState.Success(detail)
+                diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH)
                 val preview = try { source.pages(gid, token, 0).pages } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { emptyList() }
                 _previewPages.value = preview
             } catch (e: SourceException) {
+                diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, e.error.toDiagnosticOutcome())
                 _state.value = UiState.Error(
                     error = e.error,
                     autoRetryCountdownSeconds = if (e.error is SourceError.RateLimited) {
@@ -95,8 +104,10 @@ class GalleryDetailViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
+                diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, DiagnosticOutcome.OFFLINE)
                 _state.value = UiState.Error(SourceError.Offline)
             } catch (e: Exception) {
+                diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, DiagnosticOutcome.ERROR)
                 _state.value = UiState.Error(SourceError.Unknown(e.message.orEmpty()))
             }
         }
@@ -106,6 +117,7 @@ class GalleryDetailViewModel @Inject constructor(
         val detail = (_state.value as? UiState.Success<GalleryDetail>)?.data ?: return
         viewModelScope.launch {
             val added = library.toggleFavorite(detail)
+            diagnostics.record(DiagnosticOperation.FAVORITE, DiagnosticOutcome.SUCCESS)
             _messages.tryEmit(if (added) R.string.msg_favorite_added else R.string.msg_favorite_removed)
         }
     }
@@ -114,6 +126,7 @@ class GalleryDetailViewModel @Inject constructor(
         val detail = (_state.value as? UiState.Success<GalleryDetail>)?.data ?: return
         viewModelScope.launch {
             downloadManager.enqueueOrResume(detail)
+            diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.SUCCESS)
             _messages.tryEmit(R.string.msg_download_queued)
         }
     }

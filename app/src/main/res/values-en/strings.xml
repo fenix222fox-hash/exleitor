@@ -31,6 +31,12 @@
     <string name="settings_storage_cleaned">Old downloads removed</string><string name="settings_cache_clear">Clear image cache</string><string name="settings_cache_cleared">Image cache cleared</string>
     <string name="settings_notifications_title">Notifications</string><string name="settings_notify_complete">Notify when a download completes</string>
     <string name="settings_notify_failure">Notify when a download fails</string><string name="settings_notify_updates">Notify about new galleries</string>
+    <string name="settings_diagnostics_title">Diagnostic logs (beta)</string>
+    <string name="settings_diagnostics_desc">Saves a file with events for search, popular, gallery, reading, downloads and errors. It excludes queries, titles, URLs, cookies and passwords. After saving, choose an app to share it; it is sent only if you confirm in that app.</string>
+    <string name="settings_diagnostics_export">Save and share logs</string>
+    <string name="settings_diagnostics_share">Share diagnostic logs</string>
+    <string name="settings_diagnostics_saved">Logs saved</string>
+    <string name="settings_diagnostics_failed">Could not save logs</string>
     <string name="settings_backup_title">Backup and restore</string><string name="settings_backup_desc">Export favorites, history, and preferences as JSON. Keep the file on another device or in cloud storage.</string>
     <string name="settings_backup_export">Save backup</string><string name="settings_backup_import">Restore backup</string>
     <string name="settings_backup_saved">Backup saved</string><string name="settings_backup_restored">Backup restored</string>

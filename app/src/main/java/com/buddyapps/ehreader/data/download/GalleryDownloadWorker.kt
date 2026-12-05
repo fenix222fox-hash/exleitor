@@ -5,6 +5,10 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.buddyapps.ehreader.data.local.DownloadedPageEntity
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOperation
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOutcome
+import com.buddyapps.ehreader.data.diagnostics.toDiagnosticOutcome
 import com.buddyapps.ehreader.data.local.LibraryDao
 import com.buddyapps.ehreader.data.network.RequestCoordinator
 import com.buddyapps.ehreader.data.repository.LibraryRepository
@@ -31,7 +35,8 @@ class GalleryDownloadWorker @AssistedInject constructor(
     private val libraryDao: LibraryDao,
     private val libraryRepository: LibraryRepository,
     private val okHttpClient: OkHttpClient,
-    private val notificationHelper: DownloadNotificationHelper
+    private val notificationHelper: DownloadNotificationHelper,
+    private val diagnostics: DiagnosticLogger
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -41,6 +46,7 @@ class GalleryDownloadWorker @AssistedInject constructor(
         val record = libraryDao.getDownload(gid) ?: return Result.success()
         val title = record.title.ifBlank { inputData.getString(KEY_TITLE).orEmpty() }
         runCatching { setForeground(notificationHelper.createForegroundInfo(gid, title, record.downloadedPages, record.pageCount)) }
+        diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.START)
         libraryDao.updateDownloadStatus(gid, DownloadStatus.DOWNLOADING.name, null, System.currentTimeMillis())
         var verifiedTotal = record.pageCount
         return try {
@@ -101,13 +107,16 @@ class GalleryDownloadWorker @AssistedInject constructor(
                 val message = if (failedPages > 0) "$failedPages página(s) não puderam ser resolvidas" else "Download incompleto: $completedCount de $verifiedTotal páginas"
                 libraryDao.updateDownloadStatus(gid, DownloadStatus.FAILED.name, message, System.currentTimeMillis())
                 notificationHelper.notifyCompletion(gid, detail.title, success = false)
+                diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.ERROR)
                 return Result.failure()
             }
             libraryDao.updateDownloadProgress(gid, completedCount, verifiedTotal, System.currentTimeMillis())
             libraryDao.updateDownloadStatus(gid, DownloadStatus.COMPLETED.name, null, System.currentTimeMillis())
             notificationHelper.notifyCompletion(gid, detail.title, success = true)
+            diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.SUCCESS)
             Result.success()
         } catch (e: SourceException) {
+            diagnostics.record(DiagnosticOperation.DOWNLOAD, e.error.toDiagnosticOutcome())
             if (isStopped) {
                 handleCancellationOrPause(gid)
                 Result.success()
@@ -120,6 +129,7 @@ class GalleryDownloadWorker @AssistedInject constructor(
                 Result.failure()
             }
         } catch (e: IOException) {
+            diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.OFFLINE)
             if (isStopped) {
                 handleCancellationOrPause(gid)
                 Result.success()
@@ -128,6 +138,7 @@ class GalleryDownloadWorker @AssistedInject constructor(
                 Result.retry()
             }
         } catch (e: Exception) {
+            diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.ERROR)
             if (isStopped) {
                 handleCancellationOrPause(gid)
                 Result.success()

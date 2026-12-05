@@ -39,6 +39,7 @@ O app oferece busca e navegação por galerias, detalhes com tags, leitura com z
 - Biblioteca com favoritos, histórico de leitura e downloads.
 - Login pelo formulário oficial dentro do app e seleção entre E-Hentai e ExHentai.
 - Pasta de downloads personalizada, preferências de leitura e backup da biblioteca.
+- Nas versões beta, logs de diagnóstico exportáveis e compartilháveis, sem consultas, títulos, URLs ou dados de login.
 - Interface em Material 3, cores dinâmicas e suporte a tema claro e escuro.
 
 ## Compilar
@@ -64,6 +65,7 @@ O APK de desenvolvimento fica em `app/build/outputs/apk/debug/app-debug.apk`. Pa
 
 - [Seletores usados no parsing](docs/selectors.md)
 - [Correções das versões anteriores](docs/fixes.md)
+- [Logs de diagnóstico nas versões beta](docs/beta-diagnostics.md)
 - [Notas do release 1.1.3](docs/release-notes-v1.1.3.md)
 
 ## Licença

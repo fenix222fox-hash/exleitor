@@ -17,6 +17,9 @@ import kotlinx.coroutines.withContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.buddyapps.ehreader.R
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOperation
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOutcome
 import com.buddyapps.ehreader.data.network.AuthRepository
 import com.buddyapps.ehreader.data.network.LoginResult
 import com.buddyapps.ehreader.data.settings.SettingsRepository
@@ -42,6 +45,7 @@ class SettingsViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val libraryRepository: LibraryRepository,
     private val libraryDao: LibraryDao,
+    private val diagnostics: DiagnosticLogger,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -49,7 +53,7 @@ class SettingsViewModel @Inject constructor(
     val loginStatus: StateFlow<LoginStatus> = authRepository.loginStatus
     val customDownloadFolder: StateFlow<String?> = settingsRepository.customDownloadFolder
 
-    fun setCustomDownloadFolder(uri: String?) = settingsRepository.setCustomDownloadFolder(uri)
+    fun setCustomDownloadFolder(uri: String?) = updateSetting { settingsRepository.setCustomDownloadFolder(uri) }
 
     private val _username = MutableStateFlow(settingsRepository.getCredentials().username)
     val username: StateFlow<String> = _username.asStateFlow()
@@ -109,11 +113,12 @@ class SettingsViewModel @Inject constructor(
             try {
                 when (val result = authRepository.completeBrowserLogin(cookies)) {
                     is LoginResult.Success -> {
+                        diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.SUCCESS)
                         _sessionExpiration.value = authRepository.authExpirationTime()
                         _isWebLoginOpen.value = false
                         _message.value = R.string.settings_login_success
                     }
-                    is LoginResult.Failure -> _loginError.value = result.message
+                    is LoginResult.Failure -> { diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.AUTH_REQUIRED); _loginError.value = result.message }
                 }
             } finally {
                 _isLoggingIn.value = false
@@ -171,6 +176,7 @@ class SettingsViewModel @Inject constructor(
 
     fun logout() {
         authRepository.logout()
+        diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.SUCCESS)
         _password.value = ""
         _loginError.value = null
         _message.value = R.string.settings_logout_done
@@ -180,27 +186,28 @@ class SettingsViewModel @Inject constructor(
         _message.value = null
     }
 
-    fun setSourceSite(site: SourceSite) = settingsRepository.updateSourceSite(site)
+    private inline fun updateSetting(update: () -> Unit) {
+        update()
+        diagnostics.record(DiagnosticOperation.SETTINGS_CHANGE, DiagnosticOutcome.SUCCESS)
+    }
 
-    fun setThemeFlavor(flavor: ThemeFlavor) = settingsRepository.updateThemeFlavor(flavor)
-
-    fun setThemeMode(mode: ThemeMode) = settingsRepository.updateThemeMode(mode)
-
-    fun setImageQuality(quality: ImageQuality) = settingsRepository.updateImageQuality(quality)
-
-    fun setReadingMode(mode: ReadingMode) = settingsRepository.updateReadingMode(mode)
+    fun setSourceSite(site: SourceSite) = updateSetting { settingsRepository.updateSourceSite(site) }
+    fun setThemeFlavor(flavor: ThemeFlavor) = updateSetting { settingsRepository.updateThemeFlavor(flavor) }
+    fun setThemeMode(mode: ThemeMode) = updateSetting { settingsRepository.updateThemeMode(mode) }
+    fun setImageQuality(quality: ImageQuality) = updateSetting { settingsRepository.updateImageQuality(quality) }
+    fun setReadingMode(mode: ReadingMode) = updateSetting { settingsRepository.updateReadingMode(mode) }
     fun setReaderBrightness(value: Float) = settingsRepository.updateReaderBrightness(value)
     fun setImageSaturation(value: Float) = settingsRepository.updateImageSaturation(value)
     fun setImageContrast(value: Float) = settingsRepository.updateImageContrast(value)
-    fun setAutoScrollSeconds(value: Int) = settingsRepository.updateAutoScrollSeconds(value)
-    fun setRotationLock(value: Boolean) = settingsRepository.updateRotationLock(value)
-    fun setNotifyComplete(value: Boolean) = settingsRepository.updateNotifyComplete(value)
-    fun setNotifyFailure(value: Boolean) = settingsRepository.updateNotifyFailure(value)
-    fun setNotifyUpdates(value: Boolean) {
+    fun setAutoScrollSeconds(value: Int) = updateSetting { settingsRepository.updateAutoScrollSeconds(value) }
+    fun setRotationLock(value: Boolean) = updateSetting { settingsRepository.updateRotationLock(value) }
+    fun setNotifyComplete(value: Boolean) = updateSetting { settingsRepository.updateNotifyComplete(value) }
+    fun setNotifyFailure(value: Boolean) = updateSetting { settingsRepository.updateNotifyFailure(value) }
+    fun setNotifyUpdates(value: Boolean) = updateSetting {
         settingsRepository.updateNotifyUpdates(value)
         NewGalleryNotificationScheduler.update(context, value)
     }
-    fun setInterfaceLanguage(value: String) = settingsRepository.updateInterfaceLanguage(value)
+    fun setInterfaceLanguage(value: String) = updateSetting { settingsRepository.updateInterfaceLanguage(value) }
 
     fun refreshStorage() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -245,8 +252,27 @@ class SettingsViewModel @Inject constructor(
                 val payload = JSONObject().put("formatVersion", 1).put("createdAt", System.currentTimeMillis()).put("galleries", galleries).put("settings", config)
                 context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(payload.toString(2)) }
                     ?: error("Não foi possível criar o arquivo de backup")
+                diagnostics.record(DiagnosticOperation.BACKUP, DiagnosticOutcome.SUCCESS)
                 _message.value = R.string.settings_backup_saved
-            }.onFailure { _loginError.value = it.message }
+            }.onFailure { diagnostics.record(DiagnosticOperation.BACKUP, DiagnosticOutcome.ERROR); _loginError.value = it.message }
+        }
+    }
+
+    fun exportDiagnostics(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                diagnostics.record(DiagnosticOperation.DIAGNOSTIC_EXPORT, DiagnosticOutcome.START)
+                context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(diagnostics.exportText()) }
+                    ?: error("Não foi possível gravar o arquivo de logs")
+                val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    clipData = android.content.ClipData.newRawUri("ExLeitor beta diagnostics", uri)
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(android.content.Intent.createChooser(shareIntent, context.getString(R.string.settings_diagnostics_share)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                _message.value = R.string.settings_diagnostics_saved
+            }.onFailure { _message.value = R.string.settings_diagnostics_failed }
         }
     }
 
@@ -262,6 +288,7 @@ class SettingsViewModel @Inject constructor(
                     for (i in 0 until rows.length()) rows.optJSONObject(i)?.let { add(it.toGalleryEntity()) }
                 }
                 libraryDao.upsertGalleries(entities)
+                diagnostics.record(DiagnosticOperation.BACKUP, DiagnosticOutcome.SUCCESS)
                 payload.optJSONObject("settings")?.let { config ->
                     runCatching { settingsRepository.updateSourceSite(com.buddyapps.ehreader.domain.model.SourceSite.valueOf(config.optString("sourceSite"))) }
                     runCatching { settingsRepository.updateThemeFlavor(com.buddyapps.ehreader.domain.model.ThemeFlavor.valueOf(config.optString("themeFlavor"))) }

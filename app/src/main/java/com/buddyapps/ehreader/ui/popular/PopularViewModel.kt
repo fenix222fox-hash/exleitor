@@ -2,6 +2,11 @@ package com.buddyapps.ehreader.ui.popular
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOperation
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOutcome
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticDetail
+import com.buddyapps.ehreader.data.diagnostics.toDiagnosticOutcome
 import com.buddyapps.ehreader.domain.model.GallerySummary
 import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceException
@@ -19,7 +24,7 @@ import java.io.IOException
 import javax.inject.Inject
 
 @HiltViewModel
-class PopularViewModel @Inject constructor(private val source: HentaiSource) : ViewModel() {
+class PopularViewModel @Inject constructor(private val source: HentaiSource, private val diagnostics: DiagnosticLogger) : ViewModel() {
     private val _state = MutableStateFlow<UiState<List<GallerySummary>>>(UiState.Loading)
     val state: StateFlow<UiState<List<GallerySummary>>> = _state.asStateFlow()
     private val _isRefreshing = MutableStateFlow(false)
@@ -48,6 +53,7 @@ class PopularViewModel @Inject constructor(private val source: HentaiSource) : V
         loadJob?.cancel()
         rateLimit.cancel()
         loadJob = viewModelScope.launch {
+            diagnostics.record(DiagnosticOperation.POPULAR, DiagnosticOutcome.START, DiagnosticDetail.THUMBNAIL_BATCH)
             _isRefreshing.value = refresh && _state.value is UiState.Success
             if (refresh) {
                 cursor = null
@@ -61,14 +67,18 @@ class PopularViewModel @Inject constructor(private val source: HentaiSource) : V
                 val old = if (refresh) emptyList() else (_state.value as? UiState.Success<List<GallerySummary>>)?.data.orEmpty()
                 val items = (old + result.items).distinctBy { it.gid }
                 _state.value = if (items.isEmpty()) UiState.Empty else UiState.Success(items)
+                diagnostics.record(DiagnosticOperation.POPULAR, if (items.isEmpty()) DiagnosticOutcome.EMPTY else DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SourceException) {
+                diagnostics.record(DiagnosticOperation.POPULAR, e.error.toDiagnosticOutcome())
                 _state.value = UiState.Error(e.error, (e.error as? SourceError.RateLimited)?.retryAfterSeconds)
                 rateLimit.handle(e.error)
             } catch (e: IOException) {
+                diagnostics.record(DiagnosticOperation.POPULAR, DiagnosticOutcome.OFFLINE)
                 _state.value = UiState.Error(SourceError.Offline)
             } catch (e: Exception) {
+                diagnostics.record(DiagnosticOperation.POPULAR, DiagnosticOutcome.ERROR)
                 _state.value = UiState.Error(SourceError.Unknown(e.message.orEmpty()))
             } finally {
                 _isRefreshing.value = false

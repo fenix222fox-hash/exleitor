@@ -3,6 +3,11 @@ package com.buddyapps.ehreader.ui.reader
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOperation
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticOutcome
+import com.buddyapps.ehreader.data.diagnostics.DiagnosticDetail
+import com.buddyapps.ehreader.data.diagnostics.toDiagnosticOutcome
 import com.buddyapps.ehreader.data.source.EHentaiSource
 import com.buddyapps.ehreader.data.repository.LibraryRepository
 import com.buddyapps.ehreader.data.settings.SettingsRepository
@@ -38,6 +43,7 @@ class ReaderViewModel @Inject constructor(
     private val source: HentaiSource,
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
+    private val diagnostics: DiagnosticLogger,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -131,13 +137,19 @@ class ReaderViewModel @Inject constructor(
         resolvingPages += page.pageNumber
         viewModelScope.launch {
             try {
+                diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, DiagnosticOutcome.START)
                 val resolved = source.resolvePageImage(page)
+                diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, DiagnosticOutcome.SUCCESS)
                 loadedPages[page.pageNumber] = resolved
                 publishPages()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: SourceException) {
+                diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, e.error.toDiagnosticOutcome())
                 // Mantém a miniatura como fallback; o usuário pode tentar novamente depois.
+            } catch (_: Exception) {
+                diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, DiagnosticOutcome.ERROR)
+                // Do not log exception messages or URLs.
             } finally {
                 resolvingPages -= page.pageNumber
             }
@@ -206,6 +218,7 @@ class ReaderViewModel @Inject constructor(
             return
         }
         chunkJob = viewModelScope.launch {
+            diagnostics.record(DiagnosticOperation.READER_CHUNK, DiagnosticOutcome.START, DiagnosticDetail.IMAGE_BATCH)
             val hasExistingPages = loadedPages.isNotEmpty()
             _uiState.value = _uiState.value.copy(
                 state = if (hasExistingPages) UiState.Success(sortedPages()) else UiState.Loading,
@@ -227,8 +240,10 @@ class ReaderViewModel @Inject constructor(
                     isLoadingMore = false,
                     endReached = !result.hasMore
                 )
+                diagnostics.record(DiagnosticOperation.READER_CHUNK, if (pages.isEmpty()) DiagnosticOutcome.EMPTY else DiagnosticOutcome.SUCCESS, DiagnosticDetail.IMAGE_BATCH)
                 requestPagesAroundCurrent(_uiState.value.currentPage)
             } catch (e: SourceException) {
+                diagnostics.record(DiagnosticOperation.READER_CHUNK, e.error.toDiagnosticOutcome())
                 failedChunkIndex = chunkIndex
                 _uiState.value = _uiState.value.copy(
                     state = UiState.Error(
@@ -241,6 +256,7 @@ class ReaderViewModel @Inject constructor(
                 )
                 rateLimit.handle(e.error)
             } catch (e: IOException) {
+                diagnostics.record(DiagnosticOperation.READER_CHUNK, DiagnosticOutcome.OFFLINE)
                 failedChunkIndex = chunkIndex
                 _uiState.value = _uiState.value.copy(
                     state = UiState.Error(SourceError.Offline),
@@ -249,6 +265,7 @@ class ReaderViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                diagnostics.record(DiagnosticOperation.READER_CHUNK, DiagnosticOutcome.ERROR)
                 failedChunkIndex = chunkIndex
                 _uiState.value = _uiState.value.copy(
                     state = UiState.Error(SourceError.Unknown(e.message.orEmpty())),
