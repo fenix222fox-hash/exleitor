@@ -12,7 +12,7 @@ object Selectors {
     const val LIST_LINK = "a[href*='/g/']"
     const val LIST_TITLE = ".glink, .gl4t"
     const val LIST_CATEGORY = ".cn, .cs"
-    const val LIST_THUMB_IMG = ".glthumb img, .gl2c img, .gl3t img"
+    const val LIST_THUMB_IMG = ".glthumb img, .gl1e img, .gl2c img, .gl3t img"
     const val LIST_UPLOADER = ".gl4c a, .gl5c a, .gl3e a"
     const val LIST_META_CONTAINER =
         ".gl5c, .gl3e, .gl5t, .gl4c"

@@ -80,7 +80,7 @@ class PopularViewModel @Inject constructor(private val source: HentaiSource, pri
                 val old = if (refresh) emptyList() else (_state.value as? UiState.Success<List<GallerySummary>>)?.data.orEmpty()
                 val items = (old + result.items).distinctBy { it.gid }
                 _state.value = if (items.isEmpty()) UiState.Empty else UiState.Success(items)
-                diagnostics.record(DiagnosticOperation.POPULAR, if (items.isEmpty()) DiagnosticOutcome.EMPTY else DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH)
+                diagnostics.record(DiagnosticOperation.POPULAR, if (items.isEmpty()) DiagnosticOutcome.EMPTY else DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH, sourceSite = settings.settings.value.sourceSite, layout = settings.settings.value.galleryListLayout, coverCount = result.items.count { it.coverUrl.isNotBlank() })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SourceException) {

@@ -3,6 +3,8 @@ package com.buddyapps.ehreader.data.diagnostics
 import android.content.Context
 import com.buddyapps.ehreader.BuildConfig
 import com.buddyapps.ehreader.domain.model.SourceError
+import com.buddyapps.ehreader.domain.model.SourceSite
+import com.buddyapps.ehreader.domain.model.GalleryListLayout
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -19,7 +21,7 @@ class DiagnosticLogger @Inject constructor(
     private val lock = Any()
     private val logFile = File(context.filesDir, "diagnostics/app-events.log")
 
-    fun record(operation: DiagnosticOperation, outcome: DiagnosticOutcome, detail: DiagnosticDetail = DiagnosticDetail.NONE) {
+    fun record(operation: DiagnosticOperation, outcome: DiagnosticOutcome, detail: DiagnosticDetail = DiagnosticDetail.NONE, sourceSite: SourceSite? = null, layout: GalleryListLayout? = null, coverCount: Int? = null) {
         if (!BuildConfig.BETA_DIAGNOSTICS) return
         synchronized(lock) {
             runCatching {
@@ -35,7 +37,10 @@ class DiagnosticLogger @Inject constructor(
                 if (!logFile.exists() || logFile.length() == 0L) {
                     logFile.appendText("# ExLeitor beta diagnostics; version=${BuildConfig.VERSION_NAME}; sdk=${android.os.Build.VERSION.SDK_INT}; personal content excluded\n")
                 }
-                logFile.appendText("$timestamp operation=${operation.code} outcome=${outcome.code} detail=${detail.code}\n")
+                val source = sourceSite?.name?.lowercase(Locale.ROOT) ?: "na"
+                val selectedLayout = layout?.name?.lowercase(Locale.ROOT) ?: "na"
+                val covers = coverCount?.coerceIn(0, 200)?.toString() ?: "na"
+                logFile.appendText("$timestamp operation=${operation.code} outcome=${outcome.code} detail=${detail.code} source=$source layout=$selectedLayout covers=$covers\n")
             }
         }
     }

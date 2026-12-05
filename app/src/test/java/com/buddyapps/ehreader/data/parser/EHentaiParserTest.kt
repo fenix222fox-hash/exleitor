@@ -55,6 +55,25 @@ class EHentaiParserTest {
     }
 
     @Test
+    fun parseExtendedGalleryRows_extractsCoverUrlFromGl1eCell() {
+        val html = """
+            <table class="itg gltc">
+              <tr><th>Gallery</th></tr>
+              <tr>
+                <td class="gl1e"><a href="/g/777/abcdef/"><img src="https://ehgt.org/cover-extended.jpg" /></a><div id="posted_123">2026-12-05 12:00</div></td>
+                <td class="gl2e"><div class="ir" style="background-position:-8px -1px"></div></td>
+                <td class="gl3e"><div class="cn">Manga</div><div class="gl4e glname"><a href="/g/777/abcdef/"><div class="glink">Extended Gallery</div></a></div><div>42 pages</div><div class="gt">language:english</div></td>
+              </tr>
+            </table>
+        """.trimIndent()
+
+        val result = parser.parseGalleryList(html, SourceSite.E_HENTAI)
+        assertEquals(1, result.items.size)
+        assertEquals("https://ehgt.org/cover-extended.jpg", result.items.single().coverUrl)
+        assertEquals("Extended Gallery", result.items.single().title)
+    }
+
+    @Test
     fun parseGalleryDetail_and_pages_extractsMetadataAndEntries() {
         val html = """
             <html><body>

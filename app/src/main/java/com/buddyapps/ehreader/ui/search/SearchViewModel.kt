@@ -221,7 +221,7 @@ class SearchViewModel @Inject constructor(
                 }
                 val items = (existing + filtered).distinctBy { it.gid }
                 _state.value = if (items.isEmpty() && !filter.hasPublishedPeriod()) UiState.Empty else UiState.Success(items)
-                diagnostics.record(DiagnosticOperation.SEARCH, if (items.isEmpty()) DiagnosticOutcome.EMPTY else DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH)
+                diagnostics.record(DiagnosticOperation.SEARCH, if (items.isEmpty()) DiagnosticOutcome.EMPTY else DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH, sourceSite = settings.settings.value.sourceSite, layout = settings.settings.value.galleryListLayout, coverCount = result.items.count { it.coverUrl.isNotBlank() })
             } catch (e: SourceException) {
                 diagnostics.record(DiagnosticOperation.SEARCH, e.error.toDiagnosticOutcome())
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) {
