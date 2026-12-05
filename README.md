@@ -66,4 +66,8 @@ O APK de desenvolvimento fica em `app/build/outputs/apk/debug/app-debug.apk`. Pa
 - [Correções das versões anteriores](docs/fixes.md)
 - [Notas do release 1.1.3](docs/release-notes-v1.1.3.md)
 
+## Licença
+
+O código-fonte original do ExLeitor é licenciado sob [Apache-2.0](LICENSE). Capturas de tela, artes/imagens e conteúdo de terceiros são materiais ilustrativos e não fazem parte dessa concessão; bibliotecas de terceiros mantêm suas próprias licenças.
+
 > Este app é apenas um cliente de leitura. O acesso ao catálogo depende das regras e da disponibilidade dos sites de origem. O conteúdo é destinado a maiores de 18 anos.
