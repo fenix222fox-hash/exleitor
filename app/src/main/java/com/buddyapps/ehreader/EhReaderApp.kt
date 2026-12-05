@@ -5,6 +5,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import com.buddyapps.ehreader.data.network.ImageRetryInterceptor
 import com.buddyapps.ehreader.data.repository.LibraryRepository
 import com.buddyapps.ehreader.data.settings.SettingsRepository
 import com.buddyapps.ehreader.data.notification.NewGalleryNotificationScheduler
@@ -47,7 +48,7 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
-            .okHttpClient(okHttpClient)
+            .okHttpClient(okHttpClient.newBuilder().addInterceptor(ImageRetryInterceptor()).build())
             .crossfade(true)
             .build()
     }
