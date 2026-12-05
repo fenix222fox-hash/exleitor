@@ -1,6 +1,8 @@
 package com.buddyapps.ehreader.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -38,6 +40,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.systemBars
@@ -66,6 +71,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
+    var selectedCategory by rememberSaveable { mutableIntStateOf(0) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val customDownloadFolder by viewModel.customDownloadFolder.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -97,6 +103,8 @@ fun SettingsScreen(
     LaunchedEffect(Unit) { viewModel.refreshStorage() }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val settingsListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(selectedCategory) { settingsListState.scrollToItem(0) }
     val messageText = message?.let { stringResource(it) }
     LaunchedEffect(messageText) {
         if (!messageText.isNullOrBlank()) snackbarHostState.showSnackbar(messageText)
@@ -121,11 +129,35 @@ fun SettingsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         LazyColumn(
+            state = settingsListState,
             modifier = Modifier.padding(padding).fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val categories = listOf(
+                        R.string.settings_login_title,
+                        R.string.settings_mode_title,
+                        R.string.settings_reading_title,
+                        R.string.settings_category_downloads
+                    )
+                    categories.forEachIndexed { index, label ->
+                        FilterChip(
+                            selected = selectedCategory == index,
+                            onClick = { selectedCategory = index },
+                            label = { Text(stringResource(label), maxLines = 1) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
+                    }
+                }
+            }
+
+            if (selectedCategory == 0) {
+                item {
                 SectionTitle(stringResource(R.string.settings_login_title))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -211,8 +243,10 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
-            item {
+            if (selectedCategory == 0) {
+                item {
                 SectionTitle(stringResource(R.string.settings_site_title))
                 SingleChoiceRow(
                     values = SourceSite.entries,
@@ -227,8 +261,10 @@ fun SettingsScreen(
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
+            }
 
-            item {
+            if (selectedCategory == 3) {
+                item {
                 SectionTitle(stringResource(R.string.settings_download_folder_title))
                 Text(
                     text = stringResource(
@@ -253,8 +289,10 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
-            item {
+            if (selectedCategory == 1) {
+                item {
                 SectionTitle(stringResource(R.string.settings_theme_title))
                 SingleChoiceRow(
                     values = ThemeFlavor.entries,
@@ -263,8 +301,10 @@ fun SettingsScreen(
                     label = { it.displayLabel() }
                 )
             }
+            }
 
-            item {
+            if (selectedCategory == 1) {
+                item {
                 SectionTitle(stringResource(R.string.settings_mode_title))
                 SingleChoiceRow(
                     values = ThemeMode.entries,
@@ -273,8 +313,10 @@ fun SettingsScreen(
                     label = { it.displayLabel() }
                 )
             }
+            }
 
-            item {
+            if (selectedCategory == 2) {
+                item {
                 SectionTitle(stringResource(R.string.settings_quality_title))
                 SingleChoiceRow(
                     values = ImageQuality.entries,
@@ -283,8 +325,10 @@ fun SettingsScreen(
                     label = { it.displayLabel() }
                 )
             }
+            }
 
-            item {
+            if (selectedCategory == 2) {
+                item {
                 SectionTitle(stringResource(R.string.settings_reading_title))
                 SingleChoiceRow(values = ReadingMode.entries, selected = settings.readingMode, onSelect = viewModel::setReadingMode, label = { it.displayLabel() })
                 Text(
@@ -301,8 +345,10 @@ fun SettingsScreen(
                 Slider(value = settings.autoScrollSeconds.toFloat(), onValueChange = { viewModel.setAutoScrollSeconds(it.toInt()) }, valueRange = 0f..60f, steps = 11)
                 SettingSwitch(R.string.settings_rotation_lock, settings.lockRotation, viewModel::setRotationLock)
             }
+            }
 
-            item {
+            if (selectedCategory == 3) {
+                item {
                 SectionTitle(stringResource(R.string.settings_storage_title))
                 Text(stringResource(R.string.settings_storage_size, storageBytes / (1024f * 1024f)), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.settings_storage_available, availableBytes / (1024f * 1024f)), style = MaterialTheme.typography.bodyMedium)
@@ -310,8 +356,10 @@ fun SettingsScreen(
                 OutlinedButton(onClick = viewModel::clearOldDownloads, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_storage_clear_old)) }
                 OutlinedButton(onClick = viewModel::clearImageCache, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_cache_clear)) }
             }
+            }
 
-            item {
+            if (selectedCategory == 3) {
+                item {
                 SectionTitle(stringResource(R.string.settings_notifications_title))
                 SettingSwitch(R.string.settings_notify_complete, settings.notifyDownloadComplete, viewModel::setNotifyComplete)
                 SettingSwitch(R.string.settings_notify_failure, settings.notifyDownloadFailure, viewModel::setNotifyFailure)
@@ -324,22 +372,31 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
-            item {
+            if (selectedCategory == 3) {
+                item {
                 SectionTitle(stringResource(R.string.settings_backup_title))
                 Text(stringResource(R.string.settings_backup_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = { exportPicker.launch("exleitor-backup.json") }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_backup_export)) }
                 OutlinedButton(onClick = { importPicker.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_backup_import)) }
             }
+            }
 
-            item {
+            if (selectedCategory == 1) {
+                item {
                 SectionTitle(stringResource(R.string.settings_interface_language_title))
-                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     listOf("system" to R.string.settings_interface_system, "pt-BR" to R.string.language_portuguese, "en" to R.string.settings_interface_english).forEach { (code, label) ->
                         FilterChip(selected = settings.interfaceLanguage == code, onClick = { viewModel.setInterfaceLanguage(code); (context as? Activity)?.recreate() }, label = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp))
                     }
                 }
             }
+            }
+
         }
     }
 
@@ -383,9 +440,12 @@ private fun SettingSwitch(label: Int, checked: Boolean, onChecked: (Boolean) -> 
 
 @Composable
 private fun SectionTitle(text: String) {
-    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-        Text(text = text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
-    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)
+    )
 }
 
 @Composable
@@ -396,7 +456,7 @@ private fun <T : Enum<T>> SingleChoiceRow(
     label: @Composable (T) -> String
 ) {
     androidx.compose.foundation.layout.Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         values.forEach { value ->
@@ -404,7 +464,7 @@ private fun <T : Enum<T>> SingleChoiceRow(
                 selected = value == selected,
                 onClick = { onSelect(value) },
                 label = { Text(label(value)) },
-                modifier = Modifier.heightIn(min = 48.dp).weight(1f)
+                modifier = Modifier.heightIn(min = 48.dp)
             )
         }
     }

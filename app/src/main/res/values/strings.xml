@@ -96,6 +96,7 @@
     <string name="download_cancelled">Cancelado</string>
 
     <!-- Ajustes -->
+    <string name="settings_category_downloads">Downloads e dados</string>
     <string name="settings_title">Ajustes</string>
     <string name="settings_login_title">Conta e login</string>
     <string name="settings_username">Usuário</string>

@@ -4,6 +4,7 @@
     <string name="tab_search">Browse</string><string name="tab_popular">Popular</string><string name="tab_library">Library</string>
     <string name="search_placeholder">Search galleries, tags, or artists</string><string name="filter_translated">Translated</string>
     <string name="load_more">Load more</string><string name="empty_results">No galleries found. Try another term or remove filters.</string>
+    <string name="settings_category_downloads">Downloads &amp; data</string>
     <string name="settings_title">Settings</string><string name="settings_login_title">Account and login</string>
     <string name="settings_login">Sign in on the site</string><string name="settings_logout">Sign out</string>
     <string name="settings_login_state_yes">Session active</string><string name="settings_login_state_no">No active session</string>
