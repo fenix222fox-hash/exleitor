@@ -342,6 +342,7 @@ fun SettingsScreen(
                 item {
                 SectionTitle(stringResource(R.string.settings_reading_title))
                 SingleChoiceRow(values = ReadingMode.entries, selected = settings.readingMode, onSelect = viewModel::setReadingMode, label = { it.displayLabel() })
+                SettingSwitch(R.string.settings_gallery_previews, settings.showGalleryPagePreviews, viewModel::setShowGalleryPagePreviews)
                 Text(
                     text = if (settings.readerBrightness == -1f) stringResource(R.string.settings_brightness_system)
                     else stringResource(R.string.settings_brightness_value, (settings.readerBrightness * 100).toInt()),

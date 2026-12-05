@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.data.download.DownloadManagerRepository
+import com.buddyapps.ehreader.data.settings.SettingsRepository
 import com.buddyapps.ehreader.data.repository.LibraryRepository
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticOperation
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -40,6 +42,7 @@ class GalleryDetailViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val downloadManager: DownloadManagerRepository,
     private val diagnostics: DiagnosticLogger,
+    private val settingsRepository: SettingsRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -75,7 +78,28 @@ class GalleryDetailViewModel @Inject constructor(
     )
 
     init {
+        viewModelScope.launch {
+            settingsRepository.settings.collect { settings ->
+                if (!settings.showGalleryPagePreviews) {
+                    _previewPages.value = emptyList()
+                } else if (_previewPages.value.isEmpty() && _state.value is UiState.Success) {
+                    loadPreviewPages()
+                }
+            }
+        }
         load()
+    }
+
+    private suspend fun loadPreviewPages() {
+        if (!settingsRepository.settings.value.showGalleryPagePreviews) return
+        val pages = try {
+            source.pages(gid, token, 0).pages
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (settingsRepository.settings.value.showGalleryPagePreviews) _previewPages.value = pages
     }
 
     fun load() {
@@ -90,8 +114,7 @@ class GalleryDetailViewModel @Inject constructor(
                 library.saveProgress(detail, savedPage)
                 _state.value = UiState.Success(detail)
                 diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH)
-                val preview = try { source.pages(gid, token, 0).pages } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { emptyList() }
-                _previewPages.value = preview
+                if (settingsRepository.settings.value.showGalleryPagePreviews) loadPreviewPages()
             } catch (e: SourceException) {
                 diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, e.error.toDiagnosticOutcome())
                 _state.value = UiState.Error(

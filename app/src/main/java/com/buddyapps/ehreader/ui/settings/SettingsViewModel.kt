@@ -198,6 +198,7 @@ class SettingsViewModel @Inject constructor(
     fun setThemeMode(mode: ThemeMode) = updateSetting { settingsRepository.updateThemeMode(mode) }
     fun setImageQuality(quality: ImageQuality) = updateSetting { settingsRepository.updateImageQuality(quality) }
     fun setReadingMode(mode: ReadingMode) = updateSetting { settingsRepository.updateReadingMode(mode) }
+    fun setShowGalleryPagePreviews(show: Boolean) = updateSetting { settingsRepository.updateShowGalleryPagePreviews(show) }
     fun setReaderBrightness(value: Float) = settingsRepository.updateReaderBrightness(value)
     fun setImageSaturation(value: Float) = settingsRepository.updateImageSaturation(value)
     fun setImageContrast(value: Float) = settingsRepository.updateImageContrast(value)
@@ -245,7 +246,7 @@ class SettingsViewModel @Inject constructor(
                     val s = settingsRepository.settings.value
                     put("sourceSite", s.sourceSite.name); put("galleryListLayout", s.galleryListLayout.name); put("themeFlavor", s.themeFlavor.name)
                     put("themeMode", s.themeMode.name); put("imageQuality", s.imageQuality.name)
-                    put("readingMode", s.readingMode.name); put("interfaceLanguage", s.interfaceLanguage)
+                    put("readingMode", s.readingMode.name); put("showGalleryPagePreviews", s.showGalleryPagePreviews); put("interfaceLanguage", s.interfaceLanguage)
                     put("notifyDownloadComplete", s.notifyDownloadComplete); put("notifyDownloadFailure", s.notifyDownloadFailure)
                     put("notifyUpdates", s.notifyUpdates); put("autoScrollSeconds", s.autoScrollSeconds)
                     put("lockRotation", s.lockRotation); put("readerBrightness", s.readerBrightness)
@@ -298,6 +299,7 @@ class SettingsViewModel @Inject constructor(
                     runCatching { settingsRepository.updateThemeMode(com.buddyapps.ehreader.domain.model.ThemeMode.valueOf(config.optString("themeMode"))) }
                     runCatching { settingsRepository.updateImageQuality(com.buddyapps.ehreader.domain.model.ImageQuality.valueOf(config.optString("imageQuality"))) }
                     runCatching { settingsRepository.updateReadingMode(com.buddyapps.ehreader.domain.model.ReadingMode.valueOf(config.optString("readingMode"))) }
+                    settingsRepository.updateShowGalleryPagePreviews(config.optBoolean("showGalleryPagePreviews", false))
                     settingsRepository.updateInterfaceLanguage(config.optString("interfaceLanguage", "system"))
                     settingsRepository.updateNotifyComplete(config.optBoolean("notifyDownloadComplete", true))
                     settingsRepository.updateNotifyFailure(config.optBoolean("notifyDownloadFailure", true))

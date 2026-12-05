@@ -147,6 +147,7 @@
     <string name="quality_standard">Padrão</string>
     <string name="quality_original">Original</string>
     <string name="settings_reading_title">Leitor avançado</string>
+    <string name="settings_gallery_previews">Mostrar prévia das páginas nos detalhes</string>
     <string name="settings_brightness">Brilho</string>
     <string name="settings_brightness_system">Brilho: Sistema</string>
     <string name="settings_brightness_value">Brilho: %1$d%%</string>

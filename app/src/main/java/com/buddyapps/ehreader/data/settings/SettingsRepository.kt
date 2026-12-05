@@ -115,6 +115,7 @@ class SettingsRepository @Inject constructor(
             themeMode = mode,
             imageQuality = quality,
             readingMode = readingMode,
+            showGalleryPagePreviews = prefs.getBoolean(KEY_GALLERY_PAGE_PREVIEWS, false),
             readerBrightness = prefs.getFloat(KEY_BRIGHTNESS, -1f).coerceIn(-1f, 1f),
             imageSaturation = prefs.getFloat(KEY_SATURATION, 1f).coerceIn(0f, 2f),
             imageContrast = prefs.getFloat(KEY_CONTRAST, 1f).coerceIn(0.5f, 1.5f),
@@ -151,6 +152,8 @@ class SettingsRepository @Inject constructor(
         prefs.edit().putString(KEY_IMAGE_QUALITY, quality.name).apply()
         _settings.value = _settings.value.copy(imageQuality = quality)
     }
+
+    fun updateShowGalleryPagePreviews(show: Boolean) = updateSetting(KEY_GALLERY_PAGE_PREVIEWS, show) { it.copy(showGalleryPagePreviews = show) }
 
     fun updateReadingMode(mode: ReadingMode) {
         prefs.edit().putString(KEY_READING_MODE, mode.name).apply()
@@ -210,6 +213,7 @@ class SettingsRepository @Inject constructor(
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_IMAGE_QUALITY = "image_quality"
         private const val KEY_READING_MODE = "reading_mode"
+        private const val KEY_GALLERY_PAGE_PREVIEWS = "gallery_page_previews"
         private const val KEY_DOWNLOAD_TREE_URI = "download_tree_uri"
         private const val KEY_BRIGHTNESS = "reader_brightness"
         private const val KEY_SATURATION = "reader_saturation"
