@@ -23,7 +23,7 @@
     <string name="settings_mode_title">Appearance</string><string name="settings_mode_system">System</string><string name="settings_mode_light">Light</string><string name="settings_mode_dark">Dark</string>
     <string name="settings_quality_title">Image quality</string><string name="quality_data_saver">Data saver</string><string name="quality_standard">Standard</string><string name="quality_original">Original</string>
     <string name="settings_reading_title">Advanced reader</string><string name="reading_horizontal">Horizontal</string><string name="reading_vertical">Continuous</string>
-    <string name="settings_brightness">Reader brightness: %1$d%% (−100 uses system brightness)</string><string name="settings_saturation">Saturation: %1$.1f</string>
+    <string name="settings_brightness">Reader brightness</string><string name="settings_saturation">Saturation: %1$.1f</string>
     <string name="settings_contrast">Contrast: %1$.1f</string><string name="settings_autoscroll">Auto scroll: %1$d seconds per page (0 off)</string>
     <string name="settings_rotation_lock">Lock rotation while reading</string>
     <string name="settings_storage_title">Storage</string><string name="settings_storage_size">Downloads use %.1f MB</string>
@@ -86,4 +86,79 @@
     <string name="reader_autoscroll_off">Auto-scroll: off</string>
     <string name="cd_close">Close</string>
     <string name="download_item_percent">%1$d%%</string>
+    <string name="filter_language_all">Language: all</string>
+    <string name="category_doujinshi">Doujinshi</string>
+    <string name="category_manga">Manga</string>
+    <string name="category_artist_cg">Artist CG</string>
+    <string name="category_game_cg">Game CG</string>
+    <string name="category_western">Western</string>
+    <string name="category_non_h">Non-H</string>
+    <string name="category_image_set">Image Set</string>
+    <string name="category_cosplay">Cosplay</string>
+    <string name="category_asian_porn">Asian Porn</string>
+    <string name="category_misc">Miscellaneous</string>
+    <string name="detail_title">Gallery details</string>
+    <string name="detail_pages">%1$d pages</string>
+    <string name="detail_uploader">Uploaded by</string>
+    <string name="detail_rating">Rating</string>
+    <string name="detail_rating_value">%1$.2f (%2$d ratings)</string>
+    <string name="detail_favorites_count">Favorites</string>
+    <string name="detail_posted">Posted on</string>
+    <string name="detail_language">Language</string>
+    <string name="detail_file_size">File size</string>
+    <string name="detail_tags">Tags</string>
+    <string name="detail_open">Open</string>
+    <string name="detail_download">Download</string>
+    <string name="detail_favorite">Add to favorites</string>
+    <string name="detail_unfavorite">Remove from favorites</string>
+    <string name="msg_favorite_added">Added to favorites</string>
+    <string name="msg_favorite_removed">Removed from favorites</string>
+    <string name="msg_download_queued">Download queued</string>
+    <string name="page_count_short">%1$d pages</string>
+    <string name="library_last_page">Last read: page %1$d</string>
+    <string name="download_item_status">%1$s · %2$d of %3$d pages</string>
+    <string name="download_queued">Queued</string>
+    <string name="downloading">Downloading</string>
+    <string name="download_paused">Paused</string>
+    <string name="download_completed">Completed</string>
+    <string name="download_failed">Failed</string>
+    <string name="download_cancelled">Cancelled</string>
+    <string name="settings_username">Username</string>
+    <string name="settings_password">Password</string>
+    <string name="login_error_invalid">Incorrect username or password.</string>
+    <string name="login_error_no_cookies">The server did not send session cookies. Try again.</string>
+    <string name="login_error_session">Could not verify the E-Hentai session. Check your account and try again.</string>
+    <string name="settings_login_success">Signed in successfully</string>
+    <string name="settings_logout_done">Signed out</string>
+    <string name="settings_error_blank">Enter your username and password</string>
+    <string name="settings_age_notice">This app contains content intended for adults 18 and older. You must be of legal age to use it.</string>
+    <string name="error_service_unavailable">Service unavailable (HTTP %1$d). Try again shortly.</string>
+    <string name="error_rate_limited">Too many requests. Waiting before retrying…</string>
+    <string name="error_blocked">Access blocked: %1$s. Sign in or try again later.</string>
+    <string name="error_blocked_detail">the page is unavailable</string>
+    <string name="error_auth_required">Sign in is required to access this content.</string>
+    <string name="error_unknown">Unexpected error: %1$s</string>
+    <string name="error_unknown_detail">details unavailable</string>
+    <string name="retry_in_seconds">Retry in %1$ds</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_refresh">Refresh</string>
+    <string name="cd_cover">Cover for %1$s</string>
+    <string name="cd_rating">Rating</string>
+    <string name="cd_favorite">Add gallery to favorites</string>
+    <string name="cd_unfavorite">Remove gallery from favorites</string>
+    <string name="cd_reader_page">Reader page %1$d</string>
+    <string name="cd_reading_horizontal">Use horizontal reading</string>
+    <string name="cd_reading_vertical">Use continuous reading</string>
+    <string name="cd_resume_download">Resume download</string>
+    <string name="cd_pause_download">Pause download</string>
+    <string name="cd_delete_download">Delete download</string>
+    <string name="download_completion_channel_name">Completed downloads</string>
+    <string name="download_completion_channel_desc">Download success and failure alerts</string>
+    <string name="download_channel_name">Gallery downloads</string>
+    <string name="download_channel_desc">Shows download progress for offline reading</string>
+    <string name="download_preparing">Preparing download…</string>
+    <string name="download_progress_text">Downloading page %1$d of %2$d</string>
+    <string name="download_complete_notif">Download complete</string>
+    <string name="download_failed_notif">Download failed</string>
 </resources>

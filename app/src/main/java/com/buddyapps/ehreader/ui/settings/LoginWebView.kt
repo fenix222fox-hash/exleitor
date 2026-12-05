@@ -1,9 +1,11 @@
 package com.buddyapps.ehreader.ui.settings
 
+import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -18,6 +20,15 @@ private val SESSION_COOKIE_URLS = listOf(
     "https://e-hentai.org/",
     "https://exhentai.org/"
 )
+private val ALLOWED_LOGIN_HOSTS = setOf(
+    "forums.e-hentai.org",
+    "e-hentai.org",
+    "www.e-hentai.org",
+    "exhentai.org"
+)
+
+private fun isAllowedLoginUrl(uri: Uri): Boolean =
+    uri.scheme == "https" && uri.host in ALLOWED_LOGIN_HOSTS
 
 @Composable
 fun LoginWebView(modifier: Modifier = Modifier) {
@@ -29,9 +40,22 @@ fun LoginWebView(modifier: Modifier = Modifier) {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.loadsImagesAutomatically = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.javaScriptCanOpenWindowsAutomatically = false
+                settings.setSupportMultipleWindows(false)
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                settings.safeBrowsingEnabled = true
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                webViewClient = WebViewClient()
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean =
+                        !isAllowedLoginUrl(request.url)
+
+                    @Suppress("DEPRECATION")
+                    override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean =
+                        url?.let { !isAllowedLoginUrl(Uri.parse(it)) } ?: true
+                }
                 webChromeClient = WebChromeClient()
                 loadUrl(FORUM_LOGIN_URL)
             }
