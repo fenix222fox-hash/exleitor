@@ -45,7 +45,13 @@ class GalleryDownloadWorker @AssistedInject constructor(
         if (gid <= 0L || token.isBlank()) return Result.failure()
         val record = libraryDao.getDownload(gid) ?: return Result.success()
         val title = record.title.ifBlank { inputData.getString(KEY_TITLE).orEmpty() }
-        runCatching { setForeground(notificationHelper.createForegroundInfo(gid, title, record.downloadedPages, record.pageCount)) }
+        try {
+            setForeground(notificationHelper.createForegroundInfo(gid, title, record.downloadedPages, record.pageCount))
+        } catch (error: Exception) {
+            diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.ERROR)
+            libraryDao.updateDownloadStatus(gid, DownloadStatus.FAILED.name, error.message, System.currentTimeMillis())
+            return Result.failure()
+        }
         diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.START)
         libraryDao.updateDownloadStatus(gid, DownloadStatus.DOWNLOADING.name, null, System.currentTimeMillis())
         var verifiedTotal = record.pageCount
@@ -76,21 +82,36 @@ class GalleryDownloadWorker @AssistedInject constructor(
                         handleCancellationOrPause(gid)
                         return Result.success()
                     }
-                    if (verifiedTotal > 0 && page.pageNumber > verifiedTotal) continue
-                    if (existingPages.containsKey(page.pageNumber)) continue
-                    val resolved = hentaiSource.resolvePageImage(page, preferOriginal = false)
-                    val imageUrl = resolved.resolvedImageUrl
-                    if (imageUrl.isNullOrBlank()) {
+                    if (verifiedTotal > 0 && page.pageNumber > verifiedTotal) {
                         failedPages++
                         continue
                     }
-                    val localPath = downloadImageToStorage(imageUrl, page.viewerUrl, gid, page.pageNumber)
-                    libraryDao.upsertDownloadedPage(
-                        DownloadedPageEntity(gid, page.pageNumber, localPath, page.viewerUrl, page.imageToken)
-                    )
-                    completedCount++
-                    libraryDao.updateDownloadProgress(gid, completedCount, verifiedTotal, System.currentTimeMillis())
-                    runCatching { setForeground(notificationHelper.createForegroundInfo(gid, detail.title, completedCount, verifiedTotal)) }
+                    if (existingPages.containsKey(page.pageNumber)) continue
+                    try {
+                        val resolved = hentaiSource.resolvePageImage(page, preferOriginal = false)
+                        val imageUrl = resolved.resolvedImageUrl
+                        if (imageUrl.isNullOrBlank()) {
+                            failedPages++
+                            continue
+                        }
+                        val localPath = downloadImageToStorage(imageUrl, page.viewerUrl, gid, page.pageNumber)
+                        libraryDao.upsertDownloadedPage(
+                            DownloadedPageEntity(gid, page.pageNumber, localPath, page.viewerUrl, page.imageToken)
+                        )
+                        completedCount++
+                        libraryDao.updateDownloadProgress(gid, completedCount, verifiedTotal, System.currentTimeMillis())
+                        setForeground(notificationHelper.createForegroundInfo(gid, detail.title, completedCount, verifiedTotal))
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (pageError: SourceException) {
+                        when (pageError.error) {
+                            is com.buddyapps.ehreader.domain.model.SourceError.Unknown -> {
+                                failedPages++
+                                diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.ERROR)
+                            }
+                            else -> throw pageError
+                        }
+                    }
                 }
                 if (!chunk.hasMore) {
                     reachedEnd = true

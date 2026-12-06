@@ -31,6 +31,9 @@ class DownloadManagerRepository @Inject constructor(
         get() = WorkManager.getInstance(context)
 
     suspend fun enqueueOrResume(detail: GalleryDetail) {
+        val workName = GalleryDownloadWorker.uniqueWorkName(detail.gid)
+        val activeWork = workManager.getWorkInfosForUniqueWorkFlow(workName).first().any { !it.state.isFinished }
+        if (activeWork) return
         val existing = libraryDao.getDownload(detail.gid)
         val alreadyPages = libraryRepository.getOfflinePageMap(detail.gid).size
         libraryDao.upsertDownload(
@@ -44,7 +47,8 @@ class DownloadManagerRepository @Inject constructor(
                 downloadedPages = maxOf(alreadyPages, existing?.downloadedPages ?: 0),
                 status = DownloadStatus.QUEUED.name,
                 errorMessage = null,
-                updatedAt = System.currentTimeMillis()
+                updatedAt = System.currentTimeMillis(),
+                sourceSite = detail.sourceSite.name
             )
         )
         enqueueWorker(detail.gid, detail.token, detail.title)
@@ -91,7 +95,7 @@ class DownloadManagerRepository @Inject constructor(
 
         workManager.enqueueUniqueWork(
             GalleryDownloadWorker.uniqueWorkName(gid),
-            ExistingWorkPolicy.REPLACE,
+            ExistingWorkPolicy.KEEP,
             request
         )
     }

@@ -101,7 +101,9 @@ data class GallerySummary(
     val postedAt: String,
     val tagsPreview: List<String> = emptyList(),
     val language: String = "",
-    val sourceSite: SourceSite = SourceSite.E_HENTAI
+    val sourceSite: SourceSite = SourceSite.E_HENTAI,
+    val subtitle: String = "",
+    val fileSize: String = ""
 )
 
 data class GalleryTag(

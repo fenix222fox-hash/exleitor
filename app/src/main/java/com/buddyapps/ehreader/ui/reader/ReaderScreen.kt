@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -96,6 +97,11 @@ fun ReaderScreen(
         pageCount = { pageCount }
     )
     val listState = rememberLazyListState()
+    val isListDragged by listState.interactionSource.collectIsDraggedAsState()
+    val pagesByNumber = remember(ui.pages) { ui.pages.associateBy { it.pageNumber } }
+    var scrubPage by remember { mutableFloatStateOf(ui.currentPage.toFloat()) }
+    var isScrubbing by remember { mutableStateOf(false) }
+    LaunchedEffect(ui.currentPage, isScrubbing) { if (!isScrubbing) scrubPage = ui.currentPage.toFloat() }
     val readerScope = rememberCoroutineScope()
     var controlsVisible by remember { mutableStateOf(true) }
     var didRestoreScroll by remember { mutableStateOf(false) }
@@ -132,8 +138,8 @@ fun ReaderScreen(
             viewModel.ensurePageAvailable(targetPage)
         }
     }
-    LaunchedEffect(appSettings.autoScrollSeconds, ui.pages.size, ui.readingMode) {
-        if (ui.readingMode == ReadingMode.VERTICAL && appSettings.autoScrollSeconds > 0) {
+    LaunchedEffect(appSettings.autoScrollSeconds, ui.pages.size, ui.readingMode, isListDragged) {
+        if (ui.readingMode == ReadingMode.VERTICAL && appSettings.autoScrollSeconds > 0 && !isListDragged) {
             while (true) {
                 kotlinx.coroutines.delay(appSettings.autoScrollSeconds * 1000L)
                 val next = listState.firstVisibleItemIndex + 1
@@ -158,13 +164,17 @@ fun ReaderScreen(
         topBar = {
             if (controlsVisible) TopAppBar(
                 title = {
-                    Text(
-                        text = stringResource(
-                            R.string.reader_page_indicator,
-                            ui.currentPage,
-                            if (ui.totalPages > 0) ui.totalPages else pageCount
+                    Column {
+                        Text(text = viewModel.galleryTitle.ifBlank { stringResource(R.string.reader_title) }, maxLines = 1)
+                        Text(
+                            text = stringResource(
+                                R.string.reader_page_indicator,
+                                ui.currentPage,
+                                if (ui.totalPages > 0) ui.totalPages else pageCount
+                            ),
+                            style = MaterialTheme.typography.labelMedium
                         )
-                    )
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -219,8 +229,10 @@ fun ReaderScreen(
                     HorizontalPager(state = pagerState) { index ->
                         ReaderPageSlot(
                             pageNumber = index + 1,
-                            pages = ui.pages,
+                            pages = pagesByNumber,
                             onResolve = viewModel::resolveIfNeeded,
+                            failedImagePages = ui.imageResolveErrors,
+                            onRetryImage = viewModel::retryResolve,
                             saturation = appSettings.imageSaturation,
                             contrast = appSettings.imageContrast,
                             offlineOnly = offlineOnly,
@@ -235,7 +247,7 @@ fun ReaderScreen(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 104.dp),
+                        contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = if (controlsVisible) 240.dp else 16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(pageCount, key = { it + 1 }) { index ->
@@ -245,8 +257,10 @@ fun ReaderScreen(
                             }
                             ReaderPageSlot(
                                 pageNumber = pageNumber,
-                                pages = ui.pages,
+                                pages = pagesByNumber,
                                 onResolve = viewModel::resolveIfNeeded,
+                                failedImagePages = ui.imageResolveErrors,
+                                onRetryImage = viewModel::retryResolve,
                                 saturation = appSettings.imageSaturation,
                                 contrast = appSettings.imageContrast,
                                 offlineOnly = offlineOnly,
@@ -277,7 +291,6 @@ fun ReaderScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     )
-                    var scrubPage by remember(ui.currentPage) { mutableFloatStateOf(ui.currentPage.toFloat()) }
                     androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { viewModel.setReadingMode(if (ui.readingMode == ReadingMode.HORIZONTAL) ReadingMode.VERTICAL else ReadingMode.HORIZONTAL) }) {
                             Text(stringResource(if (ui.readingMode == ReadingMode.HORIZONTAL) R.string.cd_reading_vertical else R.string.cd_reading_horizontal))
@@ -290,8 +303,9 @@ fun ReaderScreen(
                     Slider(value = appSettings.readerBrightness, onValueChange = viewModel::setReaderBrightness, valueRange = -1f..1f)
                     Slider(
                         value = scrubPage.coerceIn(1f, (ui.totalPages.takeIf { it > 0 } ?: pageCount).toFloat().coerceAtLeast(1f)),
-                        onValueChange = { scrubPage = it },
+                        onValueChange = { scrubPage = it; isScrubbing = true },
                         onValueChangeFinished = {
+                            isScrubbing = false
                             val target = scrubPage.toInt().coerceAtLeast(1)
                             if (ui.readingMode == ReadingMode.HORIZONTAL) {
                                 readerScope.launch { pagerState.scrollToPage(target - 1) }
@@ -311,7 +325,7 @@ fun ReaderScreen(
                 LinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
+                        .align(Alignment.TopCenter)
                 )
             }
 
@@ -319,7 +333,7 @@ fun ReaderScreen(
             if (loadError != null && ui.pages.isNotEmpty()) {
                 Surface(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
+                        .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .padding(12.dp),
                     shape = MaterialTheme.shapes.large,
@@ -349,8 +363,10 @@ fun ReaderScreen(
 @Composable
 private fun ReaderPageSlot(
     pageNumber: Int,
-    pages: List<GalleryPage>,
+    pages: Map<Int, GalleryPage>,
     onResolve: (GalleryPage) -> Unit,
+    failedImagePages: Set<Int>,
+    onRetryImage: (GalleryPage) -> Unit,
     saturation: Float,
     contrast: Float,
     offlineOnly: Boolean = false,
@@ -359,7 +375,7 @@ private fun ReaderPageSlot(
     onImageSize: ((Int, Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val page = remember(pageNumber, pages) { pages.firstOrNull { it.pageNumber == pageNumber } }
+    val page = pages[pageNumber]
     if (page == null && offlineOnly) {
         Column(modifier = modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text(stringResource(R.string.reader_page_not_downloaded), style = MaterialTheme.typography.titleMedium)
@@ -372,7 +388,21 @@ private fun ReaderPageSlot(
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.primary)
         }
     } else {
-        ZoomablePage(page = page, modifier = modifier, onImageSize = onImageSize, saturation = saturation, contrast = contrast, onTap = onToggleControls)
+        Box(modifier = modifier) {
+            ZoomablePage(page = page, modifier = Modifier.fillMaxSize(), onImageSize = onImageSize, saturation = saturation, contrast = contrast, onTap = onToggleControls)
+            if (page.pageNumber in failedImagePages) {
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.errorContainer
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Text(stringResource(R.string.reader_image_resolve_error), color = MaterialTheme.colorScheme.onErrorContainer)
+                        TextButton(onClick = { onRetryImage(page) }) { Text(stringResource(R.string.reader_retry_image)) }
+                    }
+                }
+            }
+        }
         LaunchedEffect(page) { onResolve(page) }
     }
 }

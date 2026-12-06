@@ -78,20 +78,21 @@ fun SettingsScreen(
     val customDownloadFolder by viewModel.customDownloadFolder.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) viewModel.setNotifyUpdates(true)
+        if (granted) viewModel.setNotifyUpdates(true) else viewModel.showNotificationPermissionDenied()
     }
     val diagnosticsPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> uri?.let(viewModel::exportDiagnostics) }
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(viewModel::exportBackup) }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importBackup) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            runCatching {
+            val persisted = runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
             }
-            viewModel.setCustomDownloadFolder(uri.toString())
+            if (persisted.isSuccess) viewModel.setCustomDownloadFolder(uri.toString())
+            else viewModel.showFolderPermissionError()
         }
     }
     val loginStatus by viewModel.loginStatus.collectAsStateWithLifecycle()
@@ -110,7 +111,10 @@ fun SettingsScreen(
     LaunchedEffect(selectedCategory) { settingsListState.scrollToItem(0) }
     val messageText = message?.let { stringResource(it) }
     LaunchedEffect(messageText) {
-        if (!messageText.isNullOrBlank()) snackbarHostState.showSnackbar(messageText)
+        if (!messageText.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(messageText)
+            viewModel.consumeMessage()
+        }
     }
 
     Scaffold(

@@ -55,6 +55,8 @@ class SettingsViewModel @Inject constructor(
     val customDownloadFolder: StateFlow<String?> = settingsRepository.customDownloadFolder
 
     fun setCustomDownloadFolder(uri: String?) = updateSetting { settingsRepository.setCustomDownloadFolder(uri) }
+    fun showFolderPermissionError() { _message.value = R.string.settings_folder_permission_error }
+    fun showNotificationPermissionDenied() { _message.value = R.string.settings_notifications_permission_denied }
 
     private val _username = MutableStateFlow(settingsRepository.getCredentials().username)
     val username: StateFlow<String> = _username.asStateFlow()
@@ -129,6 +131,9 @@ class SettingsViewModel @Inject constructor(
 
     init {
         authRepository.refreshStatus()
+        if (settingsRepository.getCredentials().storageError) {
+            _loginError.value = context.getString(R.string.settings_credentials_storage_error)
+        }
     }
 
     fun onUsernameChange(value: String) {
@@ -287,8 +292,15 @@ class SettingsViewModel @Inject constructor(
                 val payload = JSONObject(raw)
                 require(payload.optInt("formatVersion") == 1) { "Versão de backup não compatível" }
                 val rows = payload.optJSONArray("galleries") ?: JSONArray()
+                var rejectedRows = 0
                 val entities = buildList {
-                    for (i in 0 until rows.length()) rows.optJSONObject(i)?.let { add(it.toGalleryEntity()) }
+                    for (i in 0 until rows.length()) {
+                        val item = rows.optJSONObject(i)
+                        if (item == null) rejectedRows++
+                        else runCatching { item.toGalleryEntity() }
+                            .onSuccess(::add)
+                            .onFailure { rejectedRows++ }
+                    }
                 }
                 libraryDao.upsertGalleries(entities)
                 diagnostics.record(DiagnosticOperation.BACKUP, DiagnosticOutcome.SUCCESS)
@@ -310,8 +322,8 @@ class SettingsViewModel @Inject constructor(
                     settingsRepository.updateImageSaturation(config.optDouble("imageSaturation", 1.0).toFloat())
                     settingsRepository.updateImageContrast(config.optDouble("imageContrast", 1.0).toFloat())
                 }
-                _message.value = R.string.settings_backup_restored
-            }.onFailure { _loginError.value = it.message }
+                _message.value = if (rejectedRows > 0) R.string.settings_backup_partial else R.string.settings_backup_restored
+            }.onFailure { _message.value = R.string.settings_backup_invalid }
         }
     }
 

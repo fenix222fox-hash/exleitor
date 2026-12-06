@@ -8,6 +8,8 @@
     <string name="tab_library">Biblioteca</string>
 
     <!-- Busca e listas -->
+    <string name="date_placeholder">AAAA-MM-DD</string>
+    <string name="settings_folder_permission_error">Não foi possível manter acesso à pasta. Escolha outra pasta.</string>
     <string name="search_placeholder">Buscar galerias, tags ou artistas</string>
     <string name="filter_translated">Traduzido</string>
     <string name="filter_language_all">Idioma: todos</string>
@@ -19,6 +21,7 @@
     <string name="language_korean">Coreano</string>
     <string name="language_french">Francês</string>
     <string name="language_german">Alemão</string>
+    <string name="end_of_list">Fim da lista</string>
     <string name="load_more">Carregar mais</string>
     <string name="empty_results">Nenhuma galeria encontrada. Tente outro termo ou remova filtros.</string>
 
@@ -55,6 +58,9 @@
     <string name="page_count_short">%1$d pág.</string>
 
     <!-- Leitor -->
+    <string name="reader_title">Leitor</string>
+    <string name="reader_image_resolve_error">Falha ao carregar a imagem.</string>
+    <string name="reader_retry_image">Tentar novamente</string>
     <string name="reader_page_indicator">Página %1$d de %2$d</string>
     <string name="reader_empty">Esta galeria ainda não tem páginas disponíveis.</string>
     <string name="reader_page_not_downloaded">Página não baixada</string>
@@ -93,6 +99,7 @@
     <string name="download_paused">Pausado</string>
     <string name="download_completed">Concluído</string>
     <string name="download_failed">Falhou</string>
+    <string name="download_unknown">Status desconhecido</string>
     <string name="download_cancelled">Cancelado</string>
 
     <!-- Ajustes -->
@@ -120,6 +127,10 @@
     <string name="settings_logged_as">Conectado como %1$s</string>
     <string name="settings_login_success">Login realizado com sucesso</string>
     <string name="settings_logout_done">Sessão encerrada</string>
+    <string name="settings_credentials_storage_error">O armazenamento seguro está indisponível; credenciais salvas não puderam ser verificadas.</string>
+    <string name="settings_backup_partial">Backup importado; alguns registros inválidos foram ignorados.</string>
+    <string name="settings_backup_invalid">Não foi possível importar o backup. Confira o arquivo e tente novamente.</string>
+    <string name="settings_notifications_permission_denied">Permissão de notificações negada; novas galerias não poderão avisar você.</string>
     <string name="settings_error_blank">Informe usuário e senha</string>
     <string name="settings_age_notice">Acesso a conteúdo destinado a maiores de 18 anos. Você deve ter idade legal para utilizá-lo.</string>
     <string name="settings_site_title">Fonte do catálogo</string>

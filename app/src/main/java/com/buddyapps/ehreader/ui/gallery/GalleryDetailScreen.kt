@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -79,7 +80,9 @@ fun GalleryDetailScreen(
     val downloaded by viewModel.download.collectAsStateWithLifecycle()
     val downloadBytes by viewModel.downloadBytes.collectAsStateWithLifecycle()
     val previews by viewModel.previewPages.collectAsStateWithLifecycle()
-    LaunchedEffect(downloaded?.downloadedPages, downloaded?.status) { viewModel.refreshDownloadBytes() }
+    LaunchedEffect(downloaded?.status) {
+        if (downloaded?.status == com.buddyapps.ehreader.domain.model.DownloadStatus.COMPLETED) viewModel.refreshDownloadBytes()
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -176,7 +179,8 @@ private fun DetailContent(
         item {
             val coverBase = Modifier
                 .fillMaxWidth()
-                .height(260.dp)
+                .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.32f).dp.coerceIn(180.dp, 280.dp))
+                .aspectRatio(0.8f)
                 .clip(MaterialTheme.shapes.extraLarge)
 
             val coverModifier = with(sharedTransitionScope) {
@@ -319,21 +323,6 @@ private fun DetailContent(
                 androidx.compose.material3.LinearProgressIndicator(
                     progress = { (downloadState.downloadedPages.toFloat() / downloadState.pageCount).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth()
-                )
-            }
-            OutlinedButton(
-                onClick = onFavorite,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = null
-                )
-                Text(
-                    text = stringResource(if (isFavorite) R.string.detail_unfavorite else R.string.detail_favorite),
-                    modifier = Modifier.padding(start = 8.dp)
                 )
             }
         }

@@ -111,7 +111,9 @@ class AuthRepository @Inject constructor(
             }
 
             eHSessionVerified = true
-            settingsRepository.saveCredentials(cleanUser, password)
+            if (!settingsRepository.saveCredentials(cleanUser, password)) {
+                throw IllegalStateException(context.getString(R.string.settings_credentials_storage_error))
+            }
 
             // 4) ExHentai usa outro domínio: visitar o site obtém o cookie igneous.
             //    Falha aqui não invalida a sessão já confirmada no E-Hentai.

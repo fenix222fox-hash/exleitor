@@ -22,7 +22,8 @@ import javax.inject.Singleton
 
 data class StoredCredentials(
     val username: String,
-    val password: String
+    val password: String,
+    val storageError: Boolean = false
 )
 
 @Singleton
@@ -187,17 +188,19 @@ class SettingsRepository @Inject constructor(
 
     fun getEncryptedPrefs(): SharedPreferences? = securePrefs
 
-    fun saveCredentials(username: String, password: String) {
-        val encrypted = securePrefs ?: return
-        encrypted.edit().putString(KEY_USERNAME, username).putString(KEY_PASSWORD, password).apply()
+    fun saveCredentials(username: String, password: String): Boolean {
+        val encrypted = securePrefs ?: return false
+        return runCatching {
+            encrypted.edit().putString(KEY_USERNAME, username).putString(KEY_PASSWORD, password).commit()
+        }.onFailure { Log.e("SettingsRepository", "Unable to save encrypted credentials", it) }.getOrDefault(false)
     }
 
     fun getCredentials(): StoredCredentials {
-        val encrypted = securePrefs ?: return StoredCredentials("", "")
+        val encrypted = securePrefs ?: return StoredCredentials("", "", storageError = true)
         return runCatching {
             StoredCredentials(encrypted.getString(KEY_USERNAME, "").orEmpty(), encrypted.getString(KEY_PASSWORD, "").orEmpty())
         }.onFailure { Log.e("SettingsRepository", "Unable to read encrypted credentials", it) }
-            .getOrDefault(StoredCredentials("", ""))
+            .getOrDefault(StoredCredentials("", "", storageError = true))
     }
 
     fun clearCredentials() {
@@ -205,7 +208,12 @@ class SettingsRepository @Inject constructor(
     }
 
     companion object {
-        private const val PREFS_NAME = "eh_reader_settings"
+        const val PREFS_NAME = "eh_reader_settings"
+        const val KEY_INTERFACE_LANGUAGE = "interface_language"
+
+        fun readInterfaceLanguage(context: Context): String = context
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_INTERFACE_LANGUAGE, "system") ?: "system"
         private const val ENCRYPTED_PREFS_NAME = "eh_reader_secure_prefs"
         private const val KEY_SOURCE_SITE = "source_site"
         private const val KEY_THEME_FLAVOR = "theme_flavor"
@@ -223,7 +231,7 @@ class SettingsRepository @Inject constructor(
         private const val KEY_NOTIFY_COMPLETE = "notify_download_complete"
         private const val KEY_NOTIFY_FAILURE = "notify_download_failure"
         private const val KEY_NOTIFY_UPDATES = "notify_updates"
-        private const val KEY_INTERFACE_LANGUAGE = "interface_language"
+
         private const val KEY_SAVED_SEARCHES = "saved_searches"
         private const val KEY_USERNAME = "eh_username"
         private const val KEY_PASSWORD = "eh_password"

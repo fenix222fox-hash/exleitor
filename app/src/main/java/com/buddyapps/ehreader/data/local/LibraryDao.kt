@@ -5,15 +5,16 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LibraryDao {
 
-    @Query("SELECT * FROM galleries WHERE isFavorite = 1 ORDER BY favoritedAt DESC")
+    @Query("SELECT * FROM galleries WHERE isFavorite = 1 ORDER BY favoritedAt DESC LIMIT 500")
     fun observeFavorites(): Flow<List<GalleryEntity>>
 
-    @Query("SELECT * FROM galleries WHERE lastReadAt > 0 ORDER BY lastReadAt DESC")
+    @Query("SELECT * FROM galleries WHERE lastReadAt > 0 ORDER BY lastReadAt DESC LIMIT 500")
     fun observeHistory(): Flow<List<GalleryEntity>>
 
     @Query("SELECT * FROM galleries WHERE gid = :gid LIMIT 1")
@@ -22,7 +23,7 @@ interface LibraryDao {
     @Query("SELECT * FROM galleries WHERE gid = :gid LIMIT 1")
     suspend fun getGallery(gid: Long): GalleryEntity?
 
-    @Query("SELECT * FROM galleries")
+    @Query("SELECT * FROM galleries LIMIT 5000")
     suspend fun getAllGalleries(): List<GalleryEntity>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -43,8 +44,17 @@ interface LibraryDao {
         updateReadingProgress(entity.gid, page, timestamp)
     }
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertGalleries(entities: List<GalleryEntity>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertGalleriesIfMissing(entities: List<GalleryEntity>): List<Long>
+
+    @Update
+    suspend fun updateGalleries(entities: List<GalleryEntity>)
+
+    @Transaction
+    suspend fun upsertGalleries(entities: List<GalleryEntity>) {
+        insertGalleriesIfMissing(entities)
+        updateGalleries(entities)
+    }
 
     @Query("UPDATE galleries SET isFavorite = :favorite, favoritedAt = :timestamp WHERE gid = :gid")
     suspend fun updateFavorite(gid: Long, favorite: Boolean, timestamp: Long)
@@ -74,13 +84,25 @@ interface LibraryDao {
     suspend fun upsertDownload(entity: DownloadEntity)
 
     @Query("UPDATE downloads SET status = :status, errorMessage = :errorMessage, updatedAt = :updatedAt WHERE gid = :gid")
-    suspend fun updateDownloadStatus(gid: Long, status: String, errorMessage: String?, updatedAt: Long)
+    suspend fun setDownloadStatus(gid: Long, status: String, errorMessage: String?, updatedAt: Long): Int
+
+    suspend fun updateDownloadStatus(gid: Long, status: String, errorMessage: String?, updatedAt: Long) {
+        check(setDownloadStatus(gid, status, errorMessage, updatedAt) == 1) {
+            "Download row $gid no longer exists"
+        }
+    }
 
     @Query("UPDATE downloads SET downloadedPages = :downloadedPages, pageCount = :pageCount, updatedAt = :updatedAt WHERE gid = :gid")
     suspend fun updateDownloadProgress(gid: Long, downloadedPages: Int, pageCount: Int, updatedAt: Long)
 
     @Query("DELETE FROM downloads WHERE gid = :gid")
-    suspend fun deleteDownload(gid: Long)
+    suspend fun deleteDownload(gid: Long): Int
+
+    @Transaction
+    suspend fun deleteDownloadRecordsAtomically(gid: Long) {
+        deleteDownloadedPages(gid)
+        deleteDownload(gid)
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDownloadedPage(page: DownloadedPageEntity)
@@ -91,7 +113,7 @@ interface LibraryDao {
     @Query("SELECT * FROM downloaded_pages WHERE gid = :gid AND pageNumber = :pageNumber LIMIT 1")
     suspend fun getDownloadedPage(gid: Long, pageNumber: Int): DownloadedPageEntity?
 
-    @Query("SELECT * FROM downloaded_pages")
+    @Query("SELECT * FROM downloaded_pages LIMIT 10000")
     suspend fun getAllDownloadedPages(): List<DownloadedPageEntity>
 
     @Query("UPDATE downloaded_pages SET localPath = :localPath WHERE gid = :gid AND pageNumber = :pageNumber")

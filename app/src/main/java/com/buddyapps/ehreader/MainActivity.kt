@@ -8,18 +8,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.runtime.collectAsState
+import com.buddyapps.ehreader.data.settings.SettingsRepository
+import javax.inject.Inject
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.buddyapps.ehreader.ui.navigation.EhReaderRoot
-import com.buddyapps.ehreader.ui.settings.SettingsViewModel
 import com.buddyapps.ehreader.ui.theme.EhReaderTheme
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var settingsRepository: SettingsRepository
+
     override fun attachBaseContext(newBase: Context) {
-        val language = newBase.getSharedPreferences("eh_reader_settings", Context.MODE_PRIVATE)
-            .getString("interface_language", "system") ?: "system"
+        val language = SettingsRepository.readInterfaceLanguage(newBase)
         val localized = if (language == "system") newBase else {
             val config = Configuration(newBase.resources.configuration)
             config.setLocale(Locale.forLanguageTag(language))
@@ -32,8 +34,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val settingsViewModel: SettingsViewModel = hiltViewModel()
-            val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
+            val settings by settingsRepository.settings.collectAsState()
 
             EhReaderTheme(
                 flavor = settings.themeFlavor,

@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ExLeitor</string>
-    <string name="tab_search">Browse</string><string name="tab_popular">Popular</string><string name="tab_library">Library</string>
+    <string name="tab_search">Search</string><string name="tab_popular">Popular</string><string name="tab_library">Library</string>
+    <string name="date_placeholder">YYYY-MM-DD</string>
+    <string name="settings_folder_permission_error">Could not keep access to this folder. Choose another folder.</string>
     <string name="search_placeholder">Search galleries, tags, or artists</string><string name="filter_translated">Translated</string>
+    <string name="end_of_list">End of list</string>
     <string name="load_more">Load more</string><string name="empty_results">No galleries found. Try another term or remove filters.</string>
     <string name="settings_category_downloads">Downloads &amp; data</string>
     <string name="settings_title">Settings</string><string name="settings_login_title">Account and login</string>
@@ -57,6 +60,9 @@
     <string name="library_clear_selection">Clear selection</string><string name="library_delete_selected_title">Remove selected items?</string>
     <string name="library_delete_selected_message">%1$d items will be removed from this section.</string><string name="library_share_title">Share galleries</string>
     <string name="library_open_offline">Read offline</string>
+    <string name="reader_title">Reader</string>
+    <string name="reader_image_resolve_error">Could not load this image.</string>
+    <string name="reader_retry_image">Retry</string>
     <string name="reader_page_indicator">Page %1$d of %2$d</string><string name="reader_empty">This gallery has no available pages.</string>
     <string name="error_offline">No internet connection. Check your network and try again.</string><string name="error_timeout">The connection timed out. Try again.</string>
     <string name="retry">Retry</string><string name="cd_back">Back</string><string name="cd_settings">Settings</string>
@@ -132,6 +138,7 @@
     <string name="download_paused">Paused</string>
     <string name="download_completed">Completed</string>
     <string name="download_failed">Failed</string>
+    <string name="download_unknown">Unknown status</string>
     <string name="download_cancelled">Cancelled</string>
     <string name="settings_username">Username</string>
     <string name="settings_password">Password</string>
@@ -140,6 +147,10 @@
     <string name="login_error_session">Could not verify the E-Hentai session. Check your account and try again.</string>
     <string name="settings_login_success">Signed in successfully</string>
     <string name="settings_logout_done">Signed out</string>
+    <string name="settings_credentials_storage_error">Secure storage is unavailable; saved credentials could not be checked.</string>
+    <string name="settings_backup_partial">Backup restored; invalid records were skipped.</string>
+    <string name="settings_backup_invalid">Could not restore the backup. Check the file and try again.</string>
+    <string name="settings_notifications_permission_denied">Notification permission denied; new gallery alerts are unavailable.</string>
     <string name="settings_error_blank">Enter your username and password</string>
     <string name="settings_age_notice">This app contains content intended for adults 18 and older. You must be of legal age to use it.</string>
     <string name="error_service_unavailable">Service unavailable (HTTP %1$d). Try again shortly.</string>

@@ -7,7 +7,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,7 +33,7 @@ private fun isAllowedLoginUrl(uri: Uri): Boolean =
 fun LoginWebView(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     AndroidView(
-        modifier = modifier.fillMaxWidth().height(420.dp),
+        modifier = modifier.fillMaxWidth(),
         factory = {
             WebView(context).apply {
                 settings.javaScriptEnabled = true
@@ -60,7 +59,14 @@ fun LoginWebView(modifier: Modifier = Modifier) {
                 loadUrl(FORUM_LOGIN_URL)
             }
         },
-        update = { }
+        update = { },
+        onRelease = { view ->
+            view.stopLoading()
+            view.webChromeClient = null
+            view.webViewClient = WebViewClient()
+            view.removeAllViews()
+            view.destroy()
+        }
     )
 }
 

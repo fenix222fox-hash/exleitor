@@ -39,6 +39,7 @@ class PopularViewModel @Inject constructor(private val source: HentaiSource, pri
     val endReached: StateFlow<Boolean> = _endReached.asStateFlow()
     private var cursor: String? = null
     private var loadJob: Job? = null
+    private var loadGeneration: Long = 0L
     private val rateLimit = RateLimitController(scope = viewModelScope, onCountdown = ::setCountdown, onRetry = { load(true) })
 
     init {
@@ -65,6 +66,7 @@ class PopularViewModel @Inject constructor(private val source: HentaiSource, pri
     private fun load(refresh: Boolean) {
         loadJob?.cancel()
         rateLimit.cancel()
+        val generation = ++loadGeneration
         loadJob = viewModelScope.launch {
             diagnostics.record(DiagnosticOperation.POPULAR, DiagnosticOutcome.START, DiagnosticDetail.THUMBNAIL_BATCH)
             _isRefreshing.value = refresh && _state.value is UiState.Success
@@ -75,6 +77,7 @@ class PopularViewModel @Inject constructor(private val source: HentaiSource, pri
             } else _isLoadingMore.value = true
             try {
                 val result = source.popular(cursor)
+                if (generation != loadGeneration) return@launch
                 cursor = result.nextCursor
                 _endReached.value = !result.hasMore || result.nextCursor.isNullOrBlank()
                 val old = if (refresh) emptyList() else (_state.value as? UiState.Success<List<GallerySummary>>)?.data.orEmpty()
@@ -84,18 +87,23 @@ class PopularViewModel @Inject constructor(private val source: HentaiSource, pri
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SourceException) {
+                if (generation != loadGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.POPULAR, e.error.toDiagnosticOutcome())
                 _state.value = UiState.Error(e.error, (e.error as? SourceError.RateLimited)?.retryAfterSeconds)
                 rateLimit.handle(e.error)
             } catch (e: IOException) {
+                if (generation != loadGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.POPULAR, DiagnosticOutcome.OFFLINE)
                 _state.value = UiState.Error(SourceError.Offline)
             } catch (e: Exception) {
+                if (generation != loadGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.POPULAR, DiagnosticOutcome.ERROR)
                 _state.value = UiState.Error(SourceError.Unknown(e.message.orEmpty()))
             } finally {
-                _isRefreshing.value = false
-                _isLoadingMore.value = false
+                if (generation == loadGeneration) {
+                    _isRefreshing.value = false
+                    _isLoadingMore.value = false
+                }
             }
         }
     }

@@ -35,7 +35,8 @@ data class ReaderUiState(
     val totalPages: Int = 0,
     val readingMode: ReadingMode = ReadingMode.HORIZONTAL,
     val isLoadingMore: Boolean = false,
-    val endReached: Boolean = false
+    val endReached: Boolean = false,
+    val imageResolveErrors: Set<Int> = emptySet()
 )
 
 @HiltViewModel
@@ -50,6 +51,7 @@ class ReaderViewModel @Inject constructor(
     private val gid: Long = checkNotNull(savedStateHandle.get<Long>("gid"))
     private val token: String = checkNotNull(savedStateHandle.get<String>("token"))
     private val startPage: Int = savedStateHandle.get<Int>("startPage") ?: 1
+    val galleryTitle: String = savedStateHandle.get<String>("title").orEmpty()
     private val knownPageCount: Int = savedStateHandle.get<Int>("pageCount") ?: 0
     private val offlineOnly: Boolean = savedStateHandle.get<Boolean>("offlineOnly") ?: false
 
@@ -131,8 +133,8 @@ class ReaderViewModel @Inject constructor(
         requestPagesAroundCurrent(page.coerceAtLeast(1))
     }
 
-    fun resolveIfNeeded(page: GalleryPage) {
-        if (!page.resolvedImageUrl.isNullOrBlank() || !page.localFilePath.isNullOrBlank()) return
+    fun resolveIfNeeded(page: GalleryPage, forceRetry: Boolean = false) {
+        if (!forceRetry && (!page.resolvedImageUrl.isNullOrBlank() || !page.localFilePath.isNullOrBlank())) return
         if (page.pageNumber in resolvingPages) return
         resolvingPages += page.pageNumber
         viewModelScope.launch {
@@ -141,19 +143,27 @@ class ReaderViewModel @Inject constructor(
                 val resolved = source.resolvePageImage(page)
                 diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, DiagnosticOutcome.SUCCESS)
                 loadedPages[page.pageNumber] = resolved
+                _uiState.value = _uiState.value.copy(imageResolveErrors = _uiState.value.imageResolveErrors - page.pageNumber)
                 publishPages()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SourceException) {
                 diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, e.error.toDiagnosticOutcome())
-                // Mantém a miniatura como fallback; o usuário pode tentar novamente depois.
+                _uiState.value = _uiState.value.copy(imageResolveErrors = _uiState.value.imageResolveErrors + page.pageNumber)
+                // Mantém a miniatura como fallback; oferece retry explícito.
             } catch (_: Exception) {
                 diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, DiagnosticOutcome.ERROR)
+                _uiState.value = _uiState.value.copy(imageResolveErrors = _uiState.value.imageResolveErrors + page.pageNumber)
                 // Do not log exception messages or URLs.
             } finally {
                 resolvingPages -= page.pageNumber
             }
         }
+    }
+
+    fun retryResolve(page: GalleryPage) {
+        _uiState.value = _uiState.value.copy(imageResolveErrors = _uiState.value.imageResolveErrors - page.pageNumber)
+        resolveIfNeeded(page, forceRetry = true)
     }
 
     fun setReaderBrightness(value: Float) = settings.updateReaderBrightness(value)

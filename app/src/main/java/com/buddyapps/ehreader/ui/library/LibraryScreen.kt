@@ -55,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,16 +91,16 @@ fun LibraryScreen(
     val context = LocalContext.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val libraryPrefs = remember(context) { context.getSharedPreferences("library_view", android.content.Context.MODE_PRIVATE) }
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var gridMode by remember { mutableStateOf(libraryPrefs.getBoolean("grid", false)) }
-    var columns by remember { mutableIntStateOf(libraryPrefs.getInt("columns", 3).coerceIn(2, 4)) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var gridMode by rememberSaveable { mutableStateOf(libraryPrefs.getBoolean("grid", false)) }
+    var columns by rememberSaveable { mutableIntStateOf(libraryPrefs.getInt("columns", 3).coerceIn(2, 4)) }
     var columnsMenu by remember { mutableStateOf(false) }
-    var sort by remember { mutableStateOf(LibrarySort.ADDED) }
+    var sort by rememberSaveable { mutableStateOf(LibrarySort.ADDED) }
     var sortMenu by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var language by remember { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var language by rememberSaveable { mutableStateOf<String?>(null) }
     var languageMenu by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf(setOf<Long>()) }
+    var selected by rememberSaveable { mutableStateOf(setOf<Long>()) }
     var pendingDelete by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(gridMode, columns) {
         libraryPrefs.edit().putBoolean("grid", gridMode).putInt("columns", columns).apply()
@@ -170,8 +171,7 @@ fun LibraryScreen(
                 }
             }
 
-            if (selectedTab != 2) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(stringResource(R.string.library_filter_hint)) })
                     Box {
                         TextButton(onClick = { sortMenu = true }) { Text(stringResource(sort.label())) }
@@ -206,7 +206,6 @@ fun LibraryScreen(
                     }
                     if (selected.isNotEmpty()) TextButton(onClick = { selected = emptySet() }) { Text(stringResource(R.string.library_clear_selection)) }
                 }
-            }
 
             when (selectedTab) {
                 0 -> GalleryCollection(
@@ -222,7 +221,12 @@ fun LibraryScreen(
                 else -> {
                     if (ui.downloads.isEmpty()) EmptyActions(R.string.library_empty_downloads, onSearch, onPopular)
                     else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(ui.downloads, key = { it.gid }) { item ->
+                        items(ui.downloads.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.sortedWith(when (sort) {
+                            LibrarySort.NAME -> compareBy { it.title.lowercase() }
+                            LibrarySort.PAGES -> compareByDescending { it.pageCount }
+                            LibrarySort.RATING, LibrarySort.TAGS, LibrarySort.LANGUAGE -> compareByDescending { it.updatedAt }
+                            LibrarySort.ADDED -> compareByDescending { it.updatedAt }
+                        }), key = { it.gid }) { item ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = item.gid in selected, onCheckedChange = { selected = selected.toggle(item.gid) })
                                 DownloadItem(item.title, item.status, item.downloadedPages, item.pageCount,
@@ -274,9 +278,14 @@ private fun GalleryCollection(
     } else {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(rows, key = { it.gid }) { row ->
-                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (selected.isNotEmpty()) onToggle(row.gid) else onOpen(row) }, onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onToggle(row.gid) }), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (selected.isNotEmpty()) Checkbox(checked = row.gid in selected, onCheckedChange = { onToggle(row.gid) })
-                    GalleryCard(summary = row, onClick = { if (selected.isNotEmpty()) onToggle(row.gid) else onOpen(row) }, modifier = Modifier.weight(1f))
+                    GalleryCard(
+                        summary = row,
+                        onClick = { if (selected.isNotEmpty()) onToggle(row.gid) else onOpen(row) },
+                        onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onToggle(row.gid) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }

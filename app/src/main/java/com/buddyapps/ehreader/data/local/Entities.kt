@@ -1,6 +1,7 @@
 package com.buddyapps.ehreader.data.local
 
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -36,12 +37,20 @@ data class DownloadEntity(
     val downloadedPages: Int,
     val status: String,
     val errorMessage: String? = null,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val sourceSite: String = "E_HENTAI"
 )
 
 @Entity(
     tableName = "downloaded_pages",
-    primaryKeys = ["gid", "pageNumber"]
+    primaryKeys = ["gid", "pageNumber"],
+    indices = [Index(value = ["gid"])],
+    foreignKeys = [ForeignKey(
+        entity = DownloadEntity::class,
+        parentColumns = ["gid"],
+        childColumns = ["gid"],
+        onDelete = ForeignKey.CASCADE
+    )]
 )
 data class DownloadedPageEntity(
     val gid: Long,

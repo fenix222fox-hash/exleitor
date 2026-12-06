@@ -105,7 +105,7 @@ fun PopularScreen(
                             )
                         }
                         item {
-                            RetryFooter(isLoading = isLoadingMore, hasMore = !endReached, onLoadMore = viewModel::loadMore)
+                            RetryFooter(isLoading = isLoadingMore, hasMore = !endReached, onLoadMore = viewModel::loadMore, showEnd = endReached)
                         }
                     }
                 }

@@ -27,6 +27,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navDeepLink
 import androidx.navigation.toRoute
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.AppSettings
@@ -200,7 +201,12 @@ fun EhNavHost(
                 )
             }
 
-            composable<EhRoute.Gallery> {
+            composable<EhRoute.Gallery>(
+                deepLinks = listOf(
+                    navDeepLink { uriPattern = "https://e-hentai.org/g/{gid}/{token}/" },
+                    navDeepLink { uriPattern = "https://exhentai.org/g/{gid}/{token}/" }
+                )
+            ) {
                 GalleryDetailScreen(
                     onBack = { navController.popBackStack() },
                     onOpenReader = { gid, token, title, startPage, pageCount ->

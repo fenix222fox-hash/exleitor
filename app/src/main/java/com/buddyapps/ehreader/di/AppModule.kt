@@ -67,36 +67,22 @@ object NetworkAndDatabaseModule {
     fun provideAppDatabase(
         @ApplicationContext context: Context
     ): AppDatabase {
-        // v1 guardava os arquivos em filesDir/downloads; v2 usa
-        // getExternalFilesDir(PICTURES)/downloads. A migração reescreve os
-        // localPath gravados; LibraryRepository migra os arquivos em si.
+        // Mantém o mesmo critério de fallback usado por LibraryRepository.
         val oldPrefix = File(context.filesDir, "downloads").absolutePath + File.separator
-        val picturesDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
-            ?: context.filesDir
+        val externalPictures = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
+        val picturesDir = if (externalPictures != null && (externalPictures.exists() || externalPictures.mkdirs()) && externalPictures.canWrite()) {
+            externalPictures
+        } else context.filesDir
         val newPrefix = File(picturesDir, "downloads").absolutePath + File.separator
-        val migrateDownloadsToPictures = object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                val old = oldPrefix.replace("'", "''")
-                val new = newPrefix.replace("'", "''")
-                db.execSQL(
-                    "UPDATE downloaded_pages SET localPath = " +
-                        "replace(localPath, '$old', '$new') " +
-                        "WHERE localPath LIKE '$old%'"
-                )
-            }
-        }
-        val addLibraryIndexes = object : Migration(2, 3) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_galleries_isFavorite_favoritedAt ON galleries(isFavorite, favoritedAt)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_galleries_lastReadAt ON galleries(lastReadAt)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_downloads_updatedAt ON downloads(updatedAt)")
-            }
-        }
+        val migrateDownloadsToPictures = DatabaseMigrations.downloadsToPictures(oldPrefix, newPrefix)
+        val addLibraryIndexes = DatabaseMigrations.addLibraryIndexes
+        val addDownloadedPagesForeignKey = DatabaseMigrations.addDownloadedPagesForeignKey
+        val addDownloadSourceSite = DatabaseMigrations.addDownloadSourceSite
         return Room.databaseBuilder(
             context,
             AppDatabase::class.java,
             "eh_reader.db"
-        ).addMigrations(migrateDownloadsToPictures, addLibraryIndexes).build()
+        ).addMigrations(migrateDownloadsToPictures, addLibraryIndexes, addDownloadedPagesForeignKey, addDownloadSourceSite).build()
     }
 
     @Provides

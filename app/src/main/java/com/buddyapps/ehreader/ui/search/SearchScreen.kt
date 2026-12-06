@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -88,8 +89,8 @@ fun SearchScreen(
     val publishedFrom by viewModel.publishedFrom.collectAsStateWithLifecycle()
     val publishedTo by viewModel.publishedTo.collectAsStateWithLifecycle()
     val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
-    var advancedOpen by remember { mutableStateOf(false) }
-    var languageMenuOpen by remember { mutableStateOf(false) }
+    var advancedOpen by rememberSaveable { mutableStateOf(false) }
+    var languageMenuOpen by rememberSaveable { mutableStateOf(false) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isLoadingMore by viewModel.isLoadingMore.collectAsStateWithLifecycle()
     val endReached by viewModel.endReached.collectAsStateWithLifecycle()
@@ -98,7 +99,10 @@ fun SearchScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(loadMoreMessage) {
-        if (!loadMoreMessage.isNullOrBlank()) snackbarHostState.showSnackbar(loadMoreMessage)
+        if (!loadMoreMessage.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(loadMoreMessage)
+            viewModel.consumeLoadMoreError()
+        }
     }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
@@ -246,13 +250,13 @@ fun SearchScreen(
                 if (advancedOpen) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = minPages, onValueChange = { viewModel.setAdvancedFilters(it, maxPages, excludedTags) }, label = { Text(stringResource(R.string.search_min_pages)) }, modifier = Modifier.weight(1f), singleLine = true)
-                            OutlinedTextField(value = maxPages, onValueChange = { viewModel.setAdvancedFilters(minPages, it, excludedTags) }, label = { Text(stringResource(R.string.search_max_pages)) }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = minPages, onValueChange = { viewModel.setAdvancedFilters(it, maxPages, excludedTags) }, label = { Text(stringResource(R.string.search_min_pages)) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number), singleLine = true)
+                            OutlinedTextField(value = maxPages, onValueChange = { viewModel.setAdvancedFilters(minPages, it, excludedTags) }, label = { Text(stringResource(R.string.search_max_pages)) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number), singleLine = true)
                         }
                         OutlinedTextField(value = excludedTags, onValueChange = { viewModel.setAdvancedFilters(minPages, maxPages, it) }, label = { Text(stringResource(R.string.search_excluded_tags)) }, supportingText = { Text(stringResource(R.string.search_excluded_tags_hint)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = publishedFrom, onValueChange = { viewModel.setPublishedPeriod(it, publishedTo) }, label = { Text(stringResource(R.string.search_published_from)) }, placeholder = { Text("AAAA-MM-DD") }, modifier = Modifier.weight(1f), singleLine = true)
-                            OutlinedTextField(value = publishedTo, onValueChange = { viewModel.setPublishedPeriod(publishedFrom, it) }, label = { Text(stringResource(R.string.search_published_to)) }, placeholder = { Text("AAAA-MM-DD") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = publishedFrom, onValueChange = { viewModel.setPublishedPeriod(it, publishedTo) }, label = { Text(stringResource(R.string.search_published_from)) }, placeholder = { Text(stringResource(R.string.date_placeholder)) }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = publishedTo, onValueChange = { viewModel.setPublishedPeriod(publishedFrom, it) }, label = { Text(stringResource(R.string.search_published_to)) }, placeholder = { Text(stringResource(R.string.date_placeholder)) }, modifier = Modifier.weight(1f), singleLine = true)
                         }
                         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = viewModel::applyAdvancedFilters, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.search_apply_filters)) }
@@ -318,7 +322,8 @@ fun SearchScreen(
                             RetryFooter(
                                 isLoading = isLoadingMore,
                                 hasMore = !endReached && (galleries.isNotEmpty() || publishedFrom.isNotBlank() || publishedTo.isNotBlank()),
-                                onLoadMore = viewModel::loadMore
+                                onLoadMore = viewModel::loadMore,
+                                showEnd = endReached && galleries.isNotEmpty()
                             )
                         }
                     }

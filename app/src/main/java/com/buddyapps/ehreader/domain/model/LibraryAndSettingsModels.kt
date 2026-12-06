@@ -6,7 +6,8 @@ enum class DownloadStatus {
     PAUSED,
     COMPLETED,
     FAILED,
-    CANCELLED
+    CANCELLED,
+    UNKNOWN
 }
 
 data class DownloadedGallery(
@@ -19,7 +20,8 @@ data class DownloadedGallery(
     val downloadedPages: Int,
     val status: DownloadStatus,
     val errorMessage: String? = null,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val sourceSite: SourceSite = SourceSite.E_HENTAI
 )
 
 data class LibraryGalleryItem(

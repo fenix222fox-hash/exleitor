@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,30 +35,34 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.GallerySummary
 import java.util.Locale
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun GalleryCard(
     summary: GallerySummary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null
 ) {
     val canShare = sharedTransitionScope != null && animatedVisibilityScope != null
 
     Card(
-        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(168.dp),
+            .heightIn(min = 168.dp)
+            .combinedClickable(onClick = onClick, onLongClick = { onLongClick?.invoke() }),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -85,24 +91,7 @@ fun GalleryCard(
                 coverBase
             }
 
-            var coverLoading by remember(summary.coverUrl) { mutableStateOf(true) }
-            Box(
-                modifier = coverModifier.placeholderShimmer(
-                    visible = coverLoading,
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-                AsyncImage(
-                    model = summary.coverUrl,
-                    contentDescription = stringResource(R.string.cd_cover, summary.title),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                    onLoading = { coverLoading = true },
-                    onSuccess = { coverLoading = false },
-                    onError = { coverLoading = false }
-                )
-            }
+            GalleryCover(summary, coverModifier, MaterialTheme.shapes.medium)
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -141,7 +130,7 @@ fun GalleryCard(
                     )
                 }
                 if (summary.language.isNotBlank()) Text(
-                    text = summary.language,
+                    text = summary.language.displayLanguageLabel(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -219,22 +208,7 @@ fun GalleryTile(
             coverBase
         }
 
-        var coverLoading by remember(summary.coverUrl) { mutableStateOf(true) }
-        Box(modifier = coverModifier.placeholderShimmer(
-            visible = coverLoading,
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceVariant
-        )) {
-            AsyncImage(
-                model = summary.coverUrl,
-                contentDescription = stringResource(R.string.cd_cover, summary.title),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                onLoading = { coverLoading = true },
-                onSuccess = { coverLoading = false },
-                onError = { coverLoading = false }
-            )
-        }
+        GalleryCover(summary, coverModifier, MaterialTheme.shapes.medium)
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = summary.title,
@@ -280,6 +254,53 @@ fun GallerySkeletonCard(grid: Boolean, modifier: Modifier = Modifier) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.fillMaxWidth().heightIn(min = 20.dp).placeholderShimmer(true, MaterialTheme.shapes.small, MaterialTheme.colorScheme.surfaceVariant))
                     Box(Modifier.fillMaxWidth(0.7f).heightIn(min = 14.dp).placeholderShimmer(true, MaterialTheme.shapes.small, MaterialTheme.colorScheme.surfaceVariant))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun String.displayLanguageLabel(): String = when (trim().lowercase(Locale.ROOT)) {
+    "english", "en" -> stringResource(R.string.language_english)
+    "japanese", "ja" -> stringResource(R.string.language_japanese)
+    "portuguese", "pt" -> stringResource(R.string.language_portuguese)
+    "spanish", "es" -> stringResource(R.string.language_spanish)
+    "chinese", "zh" -> stringResource(R.string.language_chinese)
+    "korean", "ko" -> stringResource(R.string.language_korean)
+    "french", "fr" -> stringResource(R.string.language_french)
+    "german", "de" -> stringResource(R.string.language_german)
+    else -> this
+}
+
+@Composable
+private fun GalleryCover(summary: GallerySummary, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
+    val context = LocalContext.current
+    var retryCount by remember(summary.coverUrl) { androidx.compose.runtime.mutableIntStateOf(0) }
+    var loading by remember(summary.coverUrl) { mutableStateOf(true) }
+    var failed by remember(summary.coverUrl) { mutableStateOf(false) }
+    val request = remember(summary.coverUrl, retryCount) {
+        ImageRequest.Builder(context)
+            .data(summary.coverUrl)
+            .memoryCacheKey(if (retryCount == 0) summary.coverUrl else "${summary.coverUrl}#retry-$retryCount")
+            .diskCacheKey(summary.coverUrl)
+            .diskCachePolicy(if (retryCount == 0) CachePolicy.ENABLED else CachePolicy.DISABLED)
+            .build()
+    }
+    Box(modifier.placeholderShimmer(visible = loading, shape = shape, color = MaterialTheme.colorScheme.surfaceVariant)) {
+        AsyncImage(
+            model = request,
+            contentDescription = stringResource(R.string.cd_cover, summary.title),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+            onLoading = { loading = true; failed = false },
+            onSuccess = { loading = false; failed = false },
+            onError = { loading = false; failed = true }
+        )
+        if (failed) {
+            Surface(modifier = Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
+                IconButton(onClick = { retryCount++; loading = true; failed = false }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.reader_retry_image), tint = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
         }

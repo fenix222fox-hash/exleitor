@@ -77,6 +77,7 @@ class SearchViewModel @Inject constructor(
 
     private companion object { const val MAX_DATE_FILTER_PAGES = 10 }
     private var loadJob: Job? = null
+    private var loadGeneration: Long = 0L
 
     private val rateLimit = RateLimitController(
         scope = viewModelScope,
@@ -152,6 +153,7 @@ class SearchViewModel @Inject constructor(
     fun submit() = load(refresh = true)
 
     fun retry() = load(refresh = true)
+    fun consumeLoadMoreError() { _loadMoreError.value = null }
 
     fun loadMore() {
         if (_isLoadingMore.value || _endReached.value || _state.value !is UiState.Success) return
@@ -186,9 +188,10 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    private fun load(refresh: Boolean) {
+    private fun load(refresh: Boolean, isRateLimitRetry: Boolean = false) {
         loadJob?.cancel()
-        rateLimit.cancel()
+        if (!isRateLimitRetry) rateLimit.cancel()
+        val generation = ++loadGeneration
         loadJob = viewModelScope.launch {
             diagnostics.record(DiagnosticOperation.SEARCH, DiagnosticOutcome.START, DiagnosticDetail.THUMBNAIL_BATCH)
             if (refresh) {
@@ -212,6 +215,7 @@ class SearchViewModel @Inject constructor(
                     filtered = filterByPublishedPeriod(result.items, filter)
                     pagesScanned++
                 }
+                if (generation != loadGeneration) return@launch
                 cursor = result.nextCursor
                 _endReached.value = !result.hasMore || result.nextCursor.isNullOrBlank()
                 val existing = if (refresh) {
@@ -224,6 +228,7 @@ class SearchViewModel @Inject constructor(
                 diagnostics.record(DiagnosticOperation.SEARCH, if (items.isEmpty()) DiagnosticOutcome.EMPTY else DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH, sourceSite = settings.settings.value.sourceSite, layout = settings.settings.value.galleryListLayout, coverCount = result.items.count { it.coverUrl.isNotBlank() })
             } catch (e: SourceException) {
                 diagnostics.record(DiagnosticOperation.SEARCH, e.error.toDiagnosticOutcome())
+                if (generation != loadGeneration) return@launch
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) {
                     _state.value = UiState.Error(
                         error = e.error,
@@ -234,24 +239,28 @@ class SearchViewModel @Inject constructor(
                     rateLimit.handle(e.error)
                 } else {
                     _loadMoreError.value = e.error
+                    if (e.error is SourceError.RateLimited) rateLimit.handle(e.error) { load(refresh = false, isRateLimitRetry = true) }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
+                if (generation != loadGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.SEARCH, DiagnosticOutcome.OFFLINE)
                 val error = SourceError.Offline
+                if (generation != loadGeneration) return@launch
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) {
                     _state.value = UiState.Error(error)
                 } else {
                     _loadMoreError.value = error
                 }
             } catch (e: Exception) {
+                if (generation != loadGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.SEARCH, DiagnosticOutcome.ERROR)
                 val error = SourceError.Unknown(e.message.orEmpty())
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) _state.value = UiState.Error(error)
                 else _loadMoreError.value = error
             } finally {
-                _isLoadingMore.value = false
+                if (generation == loadGeneration) _isLoadingMore.value = false
             }
         }
     }

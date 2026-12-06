@@ -128,14 +128,16 @@ class LibraryRepository @Inject constructor(
 
     suspend fun deleteDownload(gid: Long) = withContext(Dispatchers.IO) {
         dao.getDownloadedPages(gid).filter { it.localPath.startsWith("content://") }.forEach { page ->
-            runCatching { DocumentFile.fromSingleUri(context, Uri.parse(page.localPath))?.delete() }
+            val file = DocumentFile.fromSingleUri(context, Uri.parse(page.localPath))
+            if (file?.exists() == true && !file.delete()) throw IllegalStateException("Não foi possível remover um arquivo da pasta personalizada")
         }
-        dao.deleteDownloadedPages(gid)
-        dao.deleteDownload(gid)
-        File(downloadsRoot(), gid.toString()).deleteRecursively()
+        val internalDir = File(downloadsRoot(), gid.toString())
+        if (internalDir.exists() && !internalDir.deleteRecursively()) throw IllegalStateException("Não foi possível remover a pasta do download")
+        dao.deleteDownloadRecordsAtomically(gid)
         settingsRepository.customDownloadFolder.value?.let { raw ->
             runCatching {
-                DocumentFile.fromTreeUri(context, Uri.parse(raw))?.findFile(gid.toString())?.delete()
+                val galleryDir = DocumentFile.fromTreeUri(context, Uri.parse(raw))?.findFile(gid.toString())
+                if (galleryDir?.exists() == true && !galleryDir.delete()) throw IllegalStateException("Não foi possível remover a pasta personalizada da galeria")
             }
         }
         // Remove também o diretório legado, usado pelas versões anteriores.
@@ -272,13 +274,22 @@ class LibraryRepository @Inject constructor(
             val targetDir = File(newRoot, page.gid.toString())
             if (!targetDir.exists() && !targetDir.mkdirs() && !targetDir.exists()) continue
             val target = File(targetDir, fileName)
-            if (!target.exists()) {
-                if (!legacy.renameTo(target)) {
-                    legacy.copyTo(target, overwrite = true)
+            if (!target.exists() || target.length() != legacy.length()) {
+                val temp = File(targetDir, ".${fileName}.${UUID.randomUUID()}.migrating")
+                try {
+                    legacy.copyTo(temp, overwrite = true)
+                    if (temp.length() != legacy.length() || temp.length() <= 0L) {
+                        throw IllegalStateException("Cópia incompleta do arquivo legado")
+                    }
+                    if (target.exists() && !target.delete()) throw IllegalStateException("Não foi possível substituir o arquivo migrado")
+                    if (!temp.renameTo(target)) throw IllegalStateException("Não foi possível finalizar a migração do arquivo")
+                } finally {
+                    temp.delete()
                 }
             }
-            if (legacy.exists()) legacy.delete()
+            if (target.length() != legacy.length() || target.length() <= 0L) continue
             dao.updatePageLocalPath(page.gid, page.pageNumber, target.absolutePath)
+            legacy.delete()
         }
         legacyRoot.listFiles()
             ?.filter { it.isDirectory && it.listFiles().isNullOrEmpty() }
@@ -296,7 +307,9 @@ class LibraryRepository @Inject constructor(
         pageCount = pageCount,
         postedAt = postedAt,
         language = language,
-        sourceSite = runCatching { SourceSite.valueOf(sourceSite) }.getOrDefault(SourceSite.E_HENTAI)
+        sourceSite = runCatching { SourceSite.valueOf(sourceSite) }.getOrDefault(SourceSite.E_HENTAI),
+        subtitle = subtitle,
+        fileSize = fileSize
     )
 
     private fun GalleryDetail.toEntity(
@@ -333,7 +346,7 @@ class LibraryRepository @Inject constructor(
         gid = gid,
         token = token,
         title = title,
-        subtitle = "",
+        subtitle = subtitle,
         coverUrl = coverUrl,
         category = category.name,
         uploader = uploader,
@@ -341,7 +354,7 @@ class LibraryRepository @Inject constructor(
         pageCount = pageCount,
         postedAt = postedAt,
         language = language,
-        fileSize = "",
+        fileSize = fileSize,
         sourceSite = sourceSite.name,
         isFavorite = isFavorite,
         favoritedAt = favoritedAt,
@@ -357,8 +370,9 @@ class LibraryRepository @Inject constructor(
         category = runCatching { EhCategory.valueOf(category) }.getOrDefault(EhCategory.MISC),
         pageCount = pageCount,
         downloadedPages = downloadedPages,
-        status = runCatching { DownloadStatus.valueOf(status) }.getOrDefault(DownloadStatus.FAILED),
+        status = runCatching { DownloadStatus.valueOf(status) }.getOrDefault(DownloadStatus.UNKNOWN),
         errorMessage = errorMessage,
-        updatedAt = updatedAt
+        updatedAt = updatedAt,
+        sourceSite = runCatching { SourceSite.valueOf(sourceSite) }.getOrDefault(SourceSite.E_HENTAI)
     )
 }

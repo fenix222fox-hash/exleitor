@@ -33,7 +33,15 @@ class NewGalleryNotificationWorker @AssistedInject constructor(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         if (!settings.settings.value.notifyUpdates) return@withContext Result.success()
         try {
-            val latest = source.search(SearchFilter(), null).items.take(MAX_TRACKED)
+            val latest = buildList {
+                var cursor: String? = null
+                for (pageIndex in 0 until MAX_SCAN_PAGES) {
+                    val page = source.search(SearchFilter(), cursor)
+                    addAll(page.items)
+                    if (!page.hasMore || page.nextCursor.isNullOrBlank()) break
+                    cursor = page.nextCursor
+                }
+            }.distinctBy { it.gid }.take(MAX_TRACKED)
             if (latest.isEmpty()) return@withContext Result.success()
             val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val hadBaseline = prefs.contains(KEY_SEEN)
@@ -88,7 +96,8 @@ class NewGalleryNotificationWorker @AssistedInject constructor(
         const val UNIQUE_WORK_NAME = "new_gallery_notifications"
         const val CHANNEL_ID = "eh_reader_new_galleries"
         private const val NOTIFICATION_ID = 6201
-        private const val MAX_TRACKED = 100
+        private const val MAX_TRACKED = 500
+        private const val MAX_SCAN_PAGES = 20
         private const val MAX_NOTICE_ITEMS = 9
         private const val PREFS = "new_gallery_notifications"
         private const val KEY_SEEN = "seen_gallery_ids"

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -71,7 +73,8 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
-    actionEnabled: Boolean = true
+    actionEnabled: Boolean = true,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Filled.CloudOff
 ) {
     Column(
         modifier = modifier.fillMaxSize().padding(32.dp),
@@ -79,7 +82,7 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
-            imageVector = Icons.Filled.CloudOff,
+            imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(56.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -124,7 +127,8 @@ fun RetryFooter(
     isLoading: Boolean,
     hasMore: Boolean,
     onLoadMore: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showEnd: Boolean = false
 ) {
     when {
         isLoading -> Column(
@@ -158,5 +162,6 @@ fun RetryFooter(
                 Text(stringResource(R.string.load_more))
             }
         }
+        showEnd -> Text(stringResource(R.string.end_of_list), modifier = modifier.fillMaxWidth().padding(16.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

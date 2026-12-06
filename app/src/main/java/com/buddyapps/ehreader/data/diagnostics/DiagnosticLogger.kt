@@ -1,6 +1,7 @@
 package com.buddyapps.ehreader.data.diagnostics
 
 import android.content.Context
+import android.util.Log
 import com.buddyapps.ehreader.BuildConfig
 import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceSite
@@ -41,7 +42,7 @@ class DiagnosticLogger @Inject constructor(
                 val selectedLayout = layout?.name?.lowercase(Locale.ROOT) ?: "na"
                 val covers = coverCount?.coerceIn(0, 200)?.toString() ?: "na"
                 logFile.appendText("$timestamp operation=${operation.code} outcome=${outcome.code} detail=${detail.code} source=$source layout=$selectedLayout covers=$covers\n")
-            }
+            }.onFailure { Log.w("DiagnosticLogger", "Could not append diagnostic event", it) }
         }
     }
 

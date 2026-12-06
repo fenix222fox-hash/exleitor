@@ -71,6 +71,7 @@ fun DownloadStatus.displayLabel(): String = stringResource(
         DownloadStatus.COMPLETED -> R.string.download_completed
         DownloadStatus.FAILED -> R.string.download_failed
         DownloadStatus.CANCELLED -> R.string.download_cancelled
+        DownloadStatus.UNKNOWN -> R.string.download_unknown
     }
 )
 

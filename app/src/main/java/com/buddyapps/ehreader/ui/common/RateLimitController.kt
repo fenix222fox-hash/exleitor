@@ -17,7 +17,7 @@ class RateLimitController(
 ) {
     private var job: Job? = null
 
-    fun handle(error: SourceError) {
+    fun handle(error: SourceError, retry: (() -> Unit)? = null) {
         if (error !is SourceError.RateLimited) return
         job?.cancel()
         job = scope.launch {
@@ -28,7 +28,7 @@ class RateLimitController(
                 remaining--
             }
             onCountdown(null)
-            onRetry()
+            (retry ?: onRetry).invoke()
         }
     }
 

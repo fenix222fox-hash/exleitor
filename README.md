@@ -67,6 +67,7 @@ O APK de desenvolvimento fica em `app/build/outputs/apk/debug/app-debug.apk`. Pa
 - [Seletores usados no parsing](docs/selectors.md)
 - [Correções das versões anteriores](docs/fixes.md)
 - [Logs de diagnóstico nas versões beta](docs/beta-diagnostics.md)
+- [Notas do release 1.1.7](docs/release-notes-v1.1.7.md)
 - [Notas do release 1.1.6](docs/release-notes-v1.1.6.md)
 - [Notas do release 1.1.3](docs/release-notes-v1.1.3.md)
 
