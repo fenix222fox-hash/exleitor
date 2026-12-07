@@ -267,7 +267,7 @@ class PersistentCookieJar @Inject constructor(
             editor.putString(KEY_COOKIES_BACKUP, previous)
         }
         editor.putString(KEY_COOKIES_JSON, raw)
-        if (!editor.commit()) Log.e(TAG, "Unable to persist cookie store")
+        editor.apply()
     }
 
     companion object {

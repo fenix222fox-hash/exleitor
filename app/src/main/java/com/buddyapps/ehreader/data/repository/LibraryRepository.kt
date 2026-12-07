@@ -127,21 +127,35 @@ class LibraryRepository @Inject constructor(
     }
 
     suspend fun deleteDownload(gid: Long) = withContext(Dispatchers.IO) {
+        val failures = mutableListOf<String>()
+        // Apaga arquivos de pasta personalizada (SAF), coletando falhas sem abortar.
         dao.getDownloadedPages(gid).filter { it.localPath.startsWith("content://") }.forEach { page ->
             val file = DocumentFile.fromSingleUri(context, Uri.parse(page.localPath))
-            if (file?.exists() == true && !file.delete()) throw IllegalStateException("Não foi possível remover um arquivo da pasta personalizada")
+            if (file?.exists() == true && !file.delete()) {
+                failures.add("Não foi possível remover '${page.localPath}' da pasta personalizada")
+            }
         }
+        // Apaga pasta interna do download, coletando falha sem abortar.
         val internalDir = File(downloadsRoot(), gid.toString())
-        if (internalDir.exists() && !internalDir.deleteRecursively()) throw IllegalStateException("Não foi possível remover a pasta do download")
+        if (internalDir.exists() && !internalDir.deleteRecursively()) {
+            failures.add("Não foi possível remover a pasta interna do download $gid")
+        }
+        // Remove os registros do Room mesmo se houver falhas de arquivo, para não deixar órfãos no banco.
         dao.deleteDownloadRecordsAtomically(gid)
+        // Pasta personalizada (SAF) do usuário.
         settingsRepository.customDownloadFolder.value?.let { raw ->
             runCatching {
                 val galleryDir = DocumentFile.fromTreeUri(context, Uri.parse(raw))?.findFile(gid.toString())
-                if (galleryDir?.exists() == true && !galleryDir.delete()) throw IllegalStateException("Não foi possível remover a pasta personalizada da galeria")
+                if (galleryDir?.exists() == true && !galleryDir.delete()) {
+                    failures.add("Não foi possível remover a pasta personalizada da galeria $gid")
+                }
             }
         }
         // Remove também o diretório legado, usado pelas versões anteriores.
         File(File(context.filesDir, "downloads"), gid.toString()).deleteRecursively()
+        if (failures.isNotEmpty()) {
+            throw IllegalStateException(failures.joinToString("; "))
+        }
     }
 
     /**

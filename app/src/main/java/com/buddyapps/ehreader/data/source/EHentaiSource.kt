@@ -99,7 +99,12 @@ class EHentaiSource @Inject constructor(
             batch.pages.forEach { map[it.pageNumber] = it }
         }
         val total = maxOf(detail.pageCount, batch.totalPagesFromSummary)
-        if (total > batch.pages.size && batch.pages.isNotEmpty()) siteThumbPageSizeCache.put(key, batch.pages.size)
+        // Só confia na estimativa de miniaturas por página se a resposta veio cheia
+        // (tamanhos típicos do site: 20, 40 ou 50). Caso contrário, pula a gravação
+        // para não poluir o cache com um valor baixo que faria pular páginas.
+        if (total > batch.pages.size && batch.pages.isNotEmpty() && batch.pages.size in setOf(20, 40, 50)) {
+            siteThumbPageSizeCache.put(key, batch.pages.size)
+        }
         if (total > 0) galleryTotalsCache.put(key, total)
         return detail.copy(pageCount = total)
     }
@@ -199,7 +204,7 @@ class EHentaiSource @Inject constructor(
         synchronized(pageMap) {
             batch.pages.forEach { pageMap[it.pageNumber] = it }
         }
-        if (sitePage == 0 && batch.totalPagesFromSummary > batch.pages.size && batch.pages.isNotEmpty()) {
+        if (sitePage == 0 && batch.totalPagesFromSummary > batch.pages.size && batch.pages.isNotEmpty() && batch.pages.size in setOf(20, 40, 50)) {
             siteThumbPageSizeCache.put(key, batch.pages.size)
         }
         if (batch.totalPagesFromSummary > 0) {
