@@ -172,6 +172,8 @@ class SettingsRepository @Inject constructor(
     fun updateNotifyUpdates(value: Boolean) = updateSetting(KEY_NOTIFY_UPDATES, value) { it.copy(notifyUpdates = value) }
     fun updateInterfaceLanguage(value: String) = updateSetting(KEY_INTERFACE_LANGUAGE, value) { it.copy(interfaceLanguage = value) }
 
+    fun updateDiskCacheSizeMb(value: Int) = updateSetting(KEY_DISK_CACHE_SIZE, value.coerceIn(64, 2048)) { it.copy(diskCacheSizeMb = value.coerceIn(64, 2048)) }
+
     @Synchronized
     private fun <T> updateSetting(key: String, value: T, update: (AppSettings) -> AppSettings) {
         val editor = prefs.edit()
@@ -235,5 +237,7 @@ class SettingsRepository @Inject constructor(
         private const val KEY_SAVED_SEARCHES = "saved_searches"
         private const val KEY_USERNAME = "eh_username"
         private const val KEY_PASSWORD = "eh_password"
+        private const val KEY_DISK_CACHE_SIZE = "disk_cache_size_mb"
+        private const val DEFAULT_DISK_CACHE_MB = 256
     }
 }

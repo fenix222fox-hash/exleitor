@@ -60,7 +60,6 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
                 onRetry = { diagnosticLogger.record(DiagnosticOperation.BETA_IMAGE_RETRY, DiagnosticOutcome.RETRY, if (it == 0) DiagnosticDetail.CONNECTION else DiagnosticDetail.TRANSIENT_HTTP) },
                 onFailure = { code -> diagnosticLogger.record(DiagnosticOperation.IMAGE_RESOLVE, when (code) { 401 -> DiagnosticOutcome.AUTH_REQUIRED; 403 -> DiagnosticOutcome.BLOCKED; 429 -> DiagnosticOutcome.RATE_LIMITED; 0 -> DiagnosticOutcome.OFFLINE; else -> DiagnosticOutcome.ERROR }, if (code == 0) DiagnosticDetail.CONNECTION else DiagnosticDetail.HTTP_OTHER) }
             )).build())
-            .crossfade(true)
             .build()
     }
 }

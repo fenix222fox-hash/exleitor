@@ -10,6 +10,7 @@ import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceException
 import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.data.settings.SettingsRepository
+import com.buddyapps.ehreader.data.repository.LibraryRepository
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticOperation
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticOutcome
@@ -34,6 +35,7 @@ import javax.inject.Inject
 class SearchViewModel @Inject constructor(
     private val source: HentaiSource,
     private val settings: SettingsRepository,
+    private val library: LibraryRepository,
     private val diagnostics: DiagnosticLogger
 ) : ViewModel() {
 
@@ -262,6 +264,45 @@ class SearchViewModel @Inject constructor(
             } finally {
                 if (generation == loadGeneration) _isLoadingMore.value = false
             }
+        }
+    }
+
+    fun toggleFavorite(gid: Long, token: String, title: String, coverUrl: String, category: String, rating: Float, pageCount: Int, postedAt: String, language: String, fileSize: String, sourceSite: String) {
+        viewModelScope.launch {
+            val entity = com.buddyapps.ehreader.data.local.GalleryEntity(
+                gid = gid,
+                token = token,
+                title = title,
+                subtitle = "",
+                coverUrl = coverUrl,
+                category = category,
+                uploader = "",
+                rating = rating,
+                pageCount = pageCount,
+                postedAt = postedAt,
+                language = language,
+                fileSize = fileSize,
+                sourceSite = sourceSite
+            )
+            val detail = com.buddyapps.ehreader.domain.model.GalleryDetail(
+                gid = gid,
+                token = token,
+                title = title,
+                subtitle = "",
+                coverUrl = coverUrl,
+                category = com.buddyapps.ehreader.domain.model.EhCategory.fromRaw(category),
+                uploader = "",
+                postedAt = postedAt,
+                language = language,
+                fileSize = fileSize,
+                pageCount = pageCount,
+                rating = rating,
+                ratingCount = 0,
+                favoriteCount = 0,
+                tags = emptyList(),
+                sourceSite = com.buddyapps.ehreader.domain.model.SourceSite.valueOf(sourceSite)
+            )
+            library.toggleFavorite(detail)
         }
     }
 

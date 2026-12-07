@@ -67,4 +67,12 @@ class LibraryViewModel @Inject constructor(
             }
         }
     }
+
+    fun exportToCbz(gid: Long) {
+        viewModelScope.launch {
+            library.exportToCbz(gid)?.let { cbz ->
+                // Notificar via UI? Por enquanto apenas salva o arquivo
+            }
+        }
+    }
 }

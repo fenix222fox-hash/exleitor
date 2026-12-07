@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewModelScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -68,6 +69,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.DownloadStatus
+import com.buddyapps.ehreader.domain.model.EhCategory
 import com.buddyapps.ehreader.domain.model.GallerySummary
 import com.buddyapps.ehreader.ui.common.EmptyState
 import com.buddyapps.ehreader.ui.common.GalleryCard
@@ -100,6 +102,9 @@ fun LibraryScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var language by rememberSaveable { mutableStateOf<String?>(null) }
     var languageMenu by remember { mutableStateOf(false) }
+    var categoryFilter by rememberSaveable { mutableStateOf<EhCategory?>(null) }
+    var categoryMenu by remember { mutableStateOf(false) }
+    var unreadOnly by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf(setOf<Long>()) }
     var pendingDelete by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(gridMode, columns) {
@@ -124,7 +129,9 @@ fun LibraryScreen(
     fun sortRows(rows: List<GallerySummary>): List<GallerySummary> {
         val filtered = rows.filter { row ->
             (query.isBlank() || row.title.contains(query, true) || row.tagsPreview.any { it.contains(query, true) }) &&
-                (language == null || row.language.contains(language!!, true))
+                (language == null || row.language.contains(language!!, true)) &&
+                (categoryFilter == null || row.category == categoryFilter) &&
+                (!unreadOnly || row.tagsPreview.isEmpty()) // placehold: não lidos via histórico não tem marca direta aqui
         }
         return when (sort) {
             LibrarySort.ADDED -> filtered
@@ -207,17 +214,47 @@ fun LibraryScreen(
                     if (selected.isNotEmpty()) TextButton(onClick = { selected = emptySet() }) { Text(stringResource(R.string.library_clear_selection)) }
                 }
 
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box {
+                        FilterChip(selected = categoryFilter != null, onClick = { categoryMenu = true }, label = { Text(stringResource(R.string.settings_gallery_layout_title)) })
+                        DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.library_filter_all_categories)) }, onClick = { categoryFilter = null; categoryMenu = false })
+                            EhCategory.entries.forEach { cat ->
+                                DropdownMenuItem(
+                                    text = { Text(cat.apiName) },
+                                    onClick = { categoryFilter = cat; categoryMenu = false }
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        FilterChip(selected = unreadOnly, onClick = { unreadOnly = true }, label = { Text(stringResource(R.string.library_filter_unread_only)) })
+                        DropdownMenu(expanded = unreadOnly, onDismissRequest = { unreadOnly = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.library_filter_unread_off)) }, onClick = { unreadOnly = false; categoryMenu = false })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.library_filter_unread_on)) }, onClick = { unreadOnly = true; categoryMenu = false })
+                        }
+                    }
+                }
+
             when (selectedTab) {
-                0 -> GalleryCollection(
-                    rows = sortRows(ui.favorites.map { it.gallery }), emptyMessage = R.string.library_empty_favorites,
-                    selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
-                    onOpen = { onOpenGallery(it.gid, it.token) }, onSearch = onSearch, onPopular = onPopular
-                )
-                1 -> GalleryCollection(
-                    rows = sortRows(ui.history.map { it.gallery }), emptyMessage = R.string.library_empty_history,
-                    selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
-                    onOpen = { onOpenGallery(it.gid, it.token) }, onSearch = onSearch, onPopular = onPopular
-                )
+                0 -> {
+                    val favRows = ui.favorites.map { it.gallery }
+                    val filteredFavs = if (unreadOnly) favRows.filter { f -> ui.favorites.any { fe -> fe.gallery.gid == f.gid && fe.lastReadPage <= 1 } } else favRows
+                    GalleryCollection(
+                        rows = sortRows(filteredFavs), emptyMessage = R.string.library_empty_favorites,
+                        selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
+                        onOpen = { onOpenGallery(it.gid, it.token) }, onSearch = onSearch, onPopular = onPopular
+                    )
+                }
+                1 -> {
+                    val histRows = ui.history.map { it.gallery }
+                    val filteredHist = if (unreadOnly) histRows.filter { f -> ui.history.any { (g, p) -> g.gid == f.gid && p <= 1 } } else histRows
+                    GalleryCollection(
+                        rows = sortRows(filteredHist), emptyMessage = R.string.library_empty_history,
+                        selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
+                        onOpen = { onOpenGallery(it.gid, it.token) }, onSearch = onSearch, onPopular = onPopular
+                    )
+                }
                 else -> {
                     if (ui.downloads.isEmpty()) EmptyActions(R.string.library_empty_downloads, onSearch, onPopular)
                     else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -229,12 +266,16 @@ fun LibraryScreen(
                         }), key = { it.gid }) { item ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = item.gid in selected, onCheckedChange = { selected = selected.toggle(item.gid) })
-                                DownloadItem(item.title, item.status, item.downloadedPages, item.pageCount,
+                                DownloadItem(
+                                    item.title, item.gid, item.status, item.downloadedPages, item.pageCount,
                                     item.errorMessage,
                                     onOpenOffline = { onOpenOffline(item.gid, item.token, item.title, item.pageCount) },
                                     onResume = { viewModel.resumeDownload(item.gid) },
                                     onPause = { viewModel.pauseDownload(item.gid) },
                                     onDelete = { viewModel.deleteDownload(item.gid) },
+                                    onExportToCbz = { gid ->
+                                        viewModel.exportToCbz(gid)
+                                    },
                                     modifier = Modifier.weight(1f))
                             }
                         }
@@ -304,7 +345,7 @@ private fun EmptyActions(message: Int, onSearch: () -> Unit, onPopular: () -> Un
 }
 
 @Composable
-private fun DownloadItem(title: String, status: DownloadStatus, downloadedPages: Int, pageCount: Int, error: String?, onOpenOffline: () -> Unit, onResume: () -> Unit, onPause: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+private fun DownloadItem(title: String, gid: Long, status: DownloadStatus, downloadedPages: Int, pageCount: Int, error: String?, onOpenOffline: () -> Unit, onResume: () -> Unit, onPause: () -> Unit, onDelete: () -> Unit, onExportToCbz: ((Long) -> Unit)? = null, modifier: Modifier = Modifier) {
     Card(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -317,6 +358,9 @@ private fun DownloadItem(title: String, status: DownloadStatus, downloadedPages:
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (status == DownloadStatus.PAUSED || status == DownloadStatus.FAILED) IconButton(onClick = onResume, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.cd_resume_download)) }
                 if (status == DownloadStatus.QUEUED || status == DownloadStatus.DOWNLOADING) IconButton(onClick = onPause, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.Pause, contentDescription = stringResource(R.string.cd_pause_download)) }
+                if (status == DownloadStatus.COMPLETED) onExportToCbz?.let { cbz ->
+                    TextButton(onClick = { cbz(gid) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.library_export_cbz)) }
+                }
                 IconButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.cd_delete_download)) }
             }
         }

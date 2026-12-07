@@ -194,11 +194,20 @@ class GalleryDownloadWorker @AssistedInject constructor(
         gid: Long,
         pageNumber: Int
     ): String = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(url)
+        // Verifica se já existe um download parcial para retomar com Range
+        val existingOutput = libraryRepository.getExistingDownloadOutput(gid, pageNumber)
+        val existingLength = existingOutput?.tempPath?.let { File(it).length() } ?: 0L
+        val rangeHeader = if (existingLength > 0) "bytes=$existingLength-" else null
+        val requestBuilder = Request.Builder().url(url)
             .header("User-Agent", RequestCoordinator.REALISTIC_USER_AGENT)
-            .header("Referer", referer).get().build()
-        okHttpClient.newCall(request).execute().use { response ->
+            .header("Referer", referer)
+        if (rangeHeader != null) {
+            requestBuilder.header("Range", rangeHeader)
+        }
+        okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
             when (response.code) {
+                200, 206 -> { /* OK ou conteúdo parcial */ }
+                416 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Range não satisfatível para página $pageNumber"))
                 401 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.AuthRequired, "HTTP 401 ao baixar página $pageNumber")
                 403 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Blocked("HTTP 403 ao baixar página $pageNumber"))
                 404, 410 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Página $pageNumber não encontrada (HTTP ${response.code})"))
@@ -218,7 +227,11 @@ class GalleryDownloadWorker @AssistedInject constructor(
                 contentType.isBlank() || contentType == "application/octet-stream" -> "jpg"
                 else -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Tipo de arquivo inesperado: $contentType"))
             }
-            val output = libraryRepository.openDownloadOutput(gid, pageNumber, ext)
+            val output = if (existingOutput != null) {
+                existingOutput
+            } else {
+                libraryRepository.openDownloadOutput(gid, pageNumber, ext)
+            }
             try {
                 val input = java.io.BufferedInputStream(body.byteStream())
                 input.mark(512)
@@ -229,6 +242,8 @@ class GalleryDownloadWorker @AssistedInject constructor(
                 if (prefixText.startsWith("<!doctype html") || prefixText.startsWith("<html") || prefixText.startsWith("<head")) {
                     throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("O servidor retornou HTML em vez de uma imagem"))
                 }
+                // Se é resposta 206 (conteúdo parcial), anexa ao arquivo existente
+                val appendMode = response.code == 206 && existingOutput != null
                 input.use { source -> output.stream.use { target ->
                     val buffer = ByteArray(COPY_BUFFER_BYTES)
                     var total = 0L

@@ -216,6 +216,7 @@ class SettingsViewModel @Inject constructor(
         NewGalleryNotificationScheduler.update(context, value)
     }
     fun setInterfaceLanguage(value: String) = updateSetting { settingsRepository.updateInterfaceLanguage(value) }
+    fun setDiskCacheSizeMb(value: Int) = updateSetting { settingsRepository.updateDiskCacheSizeMb(value) }
 
     fun refreshStorage() {
         viewModelScope.launch(Dispatchers.IO) {

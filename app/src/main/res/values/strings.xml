@@ -76,6 +76,13 @@
     <string name="library_filter_hint">Filtrar biblioteca</string>
     <string name="library_filter_all_languages">Todos os idiomas</string>
     <string name="library_filter_language">Idioma</string>
+    <string name="library_filter_all_categories">Todas as categorias</string>
+    <string name="library_filter_unread_only">Não lidos</string>
+    <string name="library_filter_unread_off">Desativado</string>
+    <string name="library_filter_unread_on">Apenas não lidos</string>
+    <string name="library_export_cbz">Exportar CBZ</string>
+    <string name="settings_disk_cache_title">Cache de disco de miniaturas</string>
+    <string name="settings_disk_cache_desc">Tamanho do cache de disco para imagens: %1$d MB</string>
     <string name="library_sort_added">Adicionados</string>
     <string name="library_sort_name">Nome</string>
     <string name="library_sort_pages">Páginas</string>

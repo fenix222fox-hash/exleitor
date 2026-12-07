@@ -23,9 +23,20 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
+import java.io.BufferedInputStream
+import java.util.zip.ZipOutputStream
+import java.util.zip.ZipEntry
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.transform.Transformer
+import javax.xml.transform.TransformerFactory
+import javax.xml.transform.dom.DOMSource
+import javax.xml.transform.stream.StreamResult
+import org.w3c.dom.Document
+import org.w3c.dom.Element
 
 @Singleton
 class LibraryRepository @Inject constructor(
@@ -218,6 +229,30 @@ class LibraryRepository @Inject constructor(
         return DownloadOutput(temp.absolutePath, target.absolutePath, temp.outputStream())
     }
 
+    /**
+     * Retorna um DownloadOutput para retomada de download parcial, se existir um arquivo .part
+     * para a página. O stream é aberto em modo append para escrever no final do arquivo existente.
+     */
+    fun getExistingDownloadOutput(gid: Long, pageNumber: Int): DownloadOutput? {
+        val dir = getGalleryDownloadDir(gid)
+        val name = "page_${pageNumber.toString().padStart(4, '0')}"
+        val tempFile = dir.listFiles()?.firstOrNull { f ->
+            f.name.startsWith(".$name.") && f.name.endsWith(".part")
+        } ?: return null
+        if (tempFile.length() <= 0L) return null
+        // Retorna um DownloadOutput apontando para o arquivo temp existente, com stream em append.
+        val id = tempFile.name.substringAfterLast(".$name.").substringBefore(".part")
+        return DownloadOutput(
+            tempPath = tempFile.absolutePath,
+            finalPath = File(dir, "$name.jpg").absolutePath,
+            stream = tempFile.outputStream().buffered(),
+            treeUri = null,
+            galleryDirectory = null,
+            tempName = tempFile.name,
+            finalName = "$name.jpg"
+        )
+    }
+
     fun finishDownloadOutput(output: DownloadOutput): String {
         if (output.treeUri == null) {
             val temp = File(output.tempPath)
@@ -308,6 +343,89 @@ class LibraryRepository @Inject constructor(
         legacyRoot.listFiles()
             ?.filter { it.isDirectory && it.listFiles().isNullOrEmpty() }
             ?.forEach { it.delete() }
+    }
+
+    /**
+     * Exporta uma galeria baixada como arquivo CBZ (ZIP com páginas + ComicInfo.xml).
+     * Retorna o arquivo CBZ gerado ou null se a galeria não tiver páginas baixadas.
+     */
+    suspend fun exportToCbz(gid: Long): File? = withContext(Dispatchers.IO) {
+        val pages = dao.getDownloadedPages(gid)
+            .filter { isDownloadedPageAvailable(it.localPath) }
+            .sortedBy { it.pageNumber }
+        if (pages.isEmpty()) return@withContext null
+
+        val gallery = dao.getGallery(gid) ?: return@withContext null
+        val download = dao.getDownload(gid)
+
+        val outputDir = File(context.cacheDir, "cbz_exports")
+        outputDir.mkdirs()
+        val cbzFile = File(outputDir, "${gallery.title.replace("[^a-zA-Z0-9]".toRegex(), "_")}_${gid}.cbz")
+
+        val zipOutput = ZipOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(cbzFile)))
+        try {
+            // Adiciona ComicInfo.xml
+            val comicInfo = buildComicInfo(gallery, download)
+            val infoEntry = ZipEntry("ComicInfo.xml")
+            zipOutput.putNextEntry(infoEntry)
+            zipOutput.write(comicInfo.toByteArray(Charsets.UTF_8))
+            zipOutput.closeEntry()
+
+            // Adiciona páginas
+            for ((index, page) in pages.withIndex()) {
+                val pageNum = index + 1
+                val ext = File(page.localPath).extension.takeIf { it.isNotBlank() } ?: "jpg"
+                val entryName = String.format("%03d.%s", pageNum, ext)
+                val entry = ZipEntry(entryName)
+                zipOutput.putNextEntry(entry)
+                val input = BufferedInputStream(FileInputStream(File(page.localPath)))
+                try {
+                    input.copyTo(zipOutput, 8192)
+                } finally {
+                    input.close()
+                }
+                zipOutput.closeEntry()
+            }
+        } finally {
+            zipOutput.close()
+        }
+
+        cbzFile
+    }
+
+    private fun buildComicInfo(gallery: com.buddyapps.ehreader.data.local.GalleryEntity, download: com.buddyapps.ehreader.data.local.DownloadEntity?): String {
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument()
+        val comicInfo = doc.createElement("ComicInfo")
+        doc.appendChild(comicInfo)
+
+        val add = { name: String, value: String? ->
+            if (value != null && value.isNotBlank()) {
+                val el = doc.createElement(name)
+                el.textContent = value
+                comicInfo.appendChild(el)
+            }
+        }
+
+        add("Title", gallery.title)
+        add("Series", gallery.title)
+        add("Writer", gallery.uploader)
+        add("Penciller", gallery.uploader)
+        add("Inker", gallery.uploader)
+        add("Colorist", gallery.uploader)
+        add("Letterer", gallery.uploader)
+        add("CoverArtist", gallery.uploader)
+        add("Publisher", "E-Hentai / ExHentai")
+        add("Genre", gallery.category)
+        add("Language", gallery.language)
+        add("Summary", gallery.subtitle)
+        add("PageCount", gallery.pageCount.toString())
+        add("Web", gallery.coverUrl)
+
+        val writer = javax.xml.transform.TransformerFactory.newInstance().newTransformer()
+        val source = javax.xml.transform.dom.DOMSource(doc)
+        val out = java.io.StringWriter()
+        writer.transform(source, javax.xml.transform.stream.StreamResult(out))
+        return out.toString()
     }
 
     private fun GalleryEntity.toSummary(): GallerySummary = GallerySummary(

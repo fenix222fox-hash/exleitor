@@ -56,5 +56,6 @@ data class AppSettings(
     val notifyDownloadComplete: Boolean = true,
     val notifyDownloadFailure: Boolean = true,
     val notifyUpdates: Boolean = false,
-    val interfaceLanguage: String = "system"
+    val interfaceLanguage: String = "system",
+    val diskCacheSizeMb: Int = 256
 )

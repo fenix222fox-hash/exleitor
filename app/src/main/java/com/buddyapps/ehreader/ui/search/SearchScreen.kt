@@ -319,6 +319,21 @@ fun SearchScreen(
                             GalleryTile(
                                 summary = summary,
                                 onClick = { onOpenGallery(summary.gid, summary.token) },
+                                onToggleFavorite = {
+                                    viewModel.toggleFavorite(
+                                        gid = summary.gid,
+                                        token = summary.token,
+                                        title = summary.title,
+                                        coverUrl = summary.coverUrl,
+                                        category = summary.category.name,
+                                        rating = summary.rating,
+                                        pageCount = summary.pageCount,
+                                        postedAt = summary.postedAt,
+                                        language = summary.language,
+                                        fileSize = summary.fileSize,
+                                        sourceSite = summary.sourceSite.name
+                                    )
+                                },
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope
                             )

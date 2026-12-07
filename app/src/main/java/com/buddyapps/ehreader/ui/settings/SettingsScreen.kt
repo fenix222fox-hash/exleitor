@@ -344,6 +344,14 @@ fun SettingsScreen(
                 Text(stringResource(R.string.settings_autoscroll, settings.autoScrollSeconds), style = MaterialTheme.typography.bodyMedium)
                 Slider(value = settings.autoScrollSeconds.toFloat(), onValueChange = { viewModel.setAutoScrollSeconds(it.toInt()) }, valueRange = 0f..60f, steps = 11)
                 SettingSwitch(R.string.settings_rotation_lock, settings.lockRotation, viewModel::setRotationLock)
+                SectionTitle(stringResource(R.string.settings_disk_cache_title))
+                Text(stringResource(R.string.settings_disk_cache_desc, settings.diskCacheSizeMb), style = MaterialTheme.typography.bodyMedium)
+                Slider(
+                    value = settings.diskCacheSizeMb.toFloat(),
+                    onValueChange = { viewModel.setDiskCacheSizeMb(it.toInt()) },
+                    valueRange = 64f..2048f,
+                    steps = 31
+                )
             }
             }
 
