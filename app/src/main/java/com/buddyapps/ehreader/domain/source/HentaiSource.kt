@@ -5,6 +5,7 @@ import com.buddyapps.ehreader.domain.model.GalleryPage
 import com.buddyapps.ehreader.domain.model.PageChunk
 import com.buddyapps.ehreader.domain.model.PagedGalleryResult
 import com.buddyapps.ehreader.domain.model.SearchFilter
+import com.buddyapps.ehreader.domain.model.SourceSite
 
 interface HentaiSource {
     val sourceId: String
@@ -18,18 +19,21 @@ interface HentaiSource {
 
     suspend fun gallery(
         gid: Long,
-        token: String
+        token: String,
+        site: SourceSite? = null
     ): GalleryDetail
 
     suspend fun pages(
         gid: Long,
         token: String,
-        chunkIndex: Int
+        chunkIndex: Int,
+        site: SourceSite? = null
     ): PageChunk
 
     suspend fun resolvePageImage(
         page: GalleryPage,
         preferOriginal: Boolean = false,
-        useReloadKey: Boolean = false
+        useReloadKey: Boolean = false,
+        site: SourceSite? = null
     ): GalleryPage
 }

@@ -5,6 +5,8 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import java.io.File
 import com.buddyapps.ehreader.data.network.ImageRetryInterceptor
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticOperation
@@ -55,7 +57,14 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
             .build()
 
     override fun newImageLoader(): ImageLoader {
+        val diskCacheMb = settingsRepository.settings.value.diskCacheSizeMb.coerceIn(64, 2048)
         return ImageLoader.Builder(this)
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(File(cacheDir, "image_cache"))
+                    .maxSizeBytes(diskCacheMb.toLong() * 1024L * 1024L)
+                    .build()
+            }
             .okHttpClient(okHttpClient.newBuilder().addInterceptor(ImageRetryInterceptor(
                 onRetry = { diagnosticLogger.record(DiagnosticOperation.BETA_IMAGE_RETRY, DiagnosticOutcome.RETRY, if (it == 0) DiagnosticDetail.CONNECTION else DiagnosticDetail.TRANSIENT_HTTP) },
                 onFailure = { code -> diagnosticLogger.record(DiagnosticOperation.IMAGE_RESOLVE, when (code) { 401 -> DiagnosticOutcome.AUTH_REQUIRED; 403 -> DiagnosticOutcome.BLOCKED; 429 -> DiagnosticOutcome.RATE_LIMITED; 0 -> DiagnosticOutcome.OFFLINE; else -> DiagnosticOutcome.ERROR }, if (code == 0) DiagnosticDetail.CONNECTION else DiagnosticDetail.HTTP_OTHER) }

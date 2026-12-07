@@ -1,6 +1,7 @@
 package com.buddyapps.ehreader.data.source
 
 import android.util.LruCache
+import com.buddyapps.ehreader.data.network.AuthRepository
 import com.buddyapps.ehreader.data.network.RequestCoordinator
 import com.buddyapps.ehreader.data.parser.EHentaiParser
 import com.buddyapps.ehreader.data.settings.SettingsRepository
@@ -24,7 +25,8 @@ import java.util.concurrent.ConcurrentHashMap
 class EHentaiSource @Inject constructor(
     private val requestCoordinator: RequestCoordinator,
     private val parser: EHentaiParser,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val authRepository: AuthRepository
 ) : HentaiSource {
 
     override val sourceId: String = "ehentai"
@@ -39,8 +41,14 @@ class EHentaiSource @Inject constructor(
 
     private fun currentSite(): SourceSite = settingsRepository.settings.value.sourceSite
 
+    /** ExHentai exige sessão: tenta reautenticar com as credenciais salvas antes de falhar. */
+    private suspend fun ensureSiteAuth(site: SourceSite) {
+        if (site == SourceSite.EX_HENTAI) authRepository.ensureAuthenticated()
+    }
+
     override suspend fun search(filter: SearchFilter, cursor: String?): PagedGalleryResult {
         val site = currentSite()
+        ensureSiteAuth(site)
         val urlBuilder = site.baseUrl.toHttpUrl().newBuilder()
             .addQueryParameter("inline_set", settingsRepository.settings.value.galleryListLayout.inlineSet)
 
@@ -76,6 +84,7 @@ class EHentaiSource @Inject constructor(
 
     override suspend fun popular(cursor: String?): PagedGalleryResult {
         val site = currentSite()
+        ensureSiteAuth(site)
         val builder = "${site.baseUrl}/popular".toHttpUrl().newBuilder()
             .addQueryParameter("inline_set", settingsRepository.settings.value.galleryListLayout.inlineSet)
         if (!cursor.isNullOrBlank()) {
@@ -86,8 +95,9 @@ class EHentaiSource @Inject constructor(
         return parser.parseGalleryList(response.body, site)
     }
 
-    override suspend fun gallery(gid: Long, token: String): GalleryDetail {
-        val site = currentSite()
+    override suspend fun gallery(gid: Long, token: String, site: SourceSite?): GalleryDetail {
+        val site = site ?: currentSite()
+        ensureSiteAuth(site)
         val url = "${site.baseUrl}/g/$gid/$token/"
         val response = requestCoordinator.getHtml(url = url, referer = site.baseUrl)
         val detail = parser.parseGalleryDetail(response.body, gid, token, site)
@@ -109,9 +119,10 @@ class EHentaiSource @Inject constructor(
         return detail.copy(pageCount = total)
     }
 
-    override suspend fun pages(gid: Long, token: String, chunkIndex: Int): PageChunk {
+    override suspend fun pages(gid: Long, token: String, chunkIndex: Int, site: SourceSite?): PageChunk {
         require(chunkIndex >= 0) { "chunkIndex must be >= 0" }
-        val site = currentSite()
+        val site = site ?: currentSite()
+        ensureSiteAuth(site)
         val key = galleryCacheKey(site, gid, token)
         val pageMap = getOrCreatePageMap(key)
 
@@ -149,9 +160,11 @@ class EHentaiSource @Inject constructor(
     override suspend fun resolvePageImage(
         page: GalleryPage,
         preferOriginal: Boolean,
-        useReloadKey: Boolean
+        useReloadKey: Boolean,
+        site: SourceSite?
     ): GalleryPage {
-        val site = currentSite()
+        val site = site ?: currentSite()
+        ensureSiteAuth(site)
         val quality = settingsRepository.settings.value.imageQuality
         val useOriginal = preferOriginal || quality == ImageQuality.ORIGINAL
         val cacheKey = "${site.host}:${page.viewerUrl}:${page.imageToken}:${page.pageNumber}:$useOriginal:${if (useReloadKey) page.reloadKey.orEmpty() else "normal"}"

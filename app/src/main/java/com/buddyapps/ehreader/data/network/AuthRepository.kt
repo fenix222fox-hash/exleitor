@@ -46,7 +46,8 @@ class AuthRepository @Inject constructor(
             )
         }
 
-        settingsRepository.clearCredentials()
+        // Não apaga as credenciais salvas antes de verificar: falha transitória
+        // (rede/rate limit) não pode destruir um login que ainda é válido.
         cookieJar.clearAuthCookies()
 
         var eHSessionVerified = false
@@ -86,7 +87,6 @@ class AuthRepository @Inject constructor(
             }
 
             if (!cookieJar.hasValidAuthCookies()) {
-                settingsRepository.clearCredentials()
                 _loginStatus.value = buildCurrentStatus()
                 return LoginResult.Failure(
                     SourceError.AuthRequired,
@@ -102,7 +102,6 @@ class AuthRepository @Inject constructor(
                 ?: cleanUser
             if (home.code !in 200..299 || !cookieJar.hasValidAuthCookies()) {
                 cookieJar.clearAuthCookies()
-                settingsRepository.clearCredentials()
                 _loginStatus.value = buildCurrentStatus()
                 return LoginResult.Failure(
                     SourceError.AuthRequired,
@@ -214,14 +213,12 @@ class AuthRepository @Inject constructor(
         } catch (e: SourceException) {
             if (!eHSessionVerified) {
                 cookieJar.clearAuthCookies()
-                settingsRepository.clearCredentials()
             }
             _loginStatus.value = buildCurrentStatus()
             LoginResult.Failure(e.error, e.message)
         } catch (e: Exception) {
             if (!eHSessionVerified) {
                 cookieJar.clearAuthCookies()
-                settingsRepository.clearCredentials()
             }
             _loginStatus.value = buildCurrentStatus()
             LoginResult.Failure(SourceError.Unknown(e.message.orEmpty()), e.message ?: context.getString(R.string.login_error_session))
@@ -263,17 +260,12 @@ class AuthRepository @Inject constructor(
             return LoginResult.Success(buildCurrentStatus())
         }
 
-        // Tem credenciais salvas? Tenta renovar de forma transparente.
+        // Tem credenciais salvas? Faz login de verdade (renewSession só visita a
+        // home e não recria cookies expirados). Falha transitória preserva as
+        // credenciais; login() só as apaga se o servidor recusar a senha.
         val creds = settingsRepository.getCredentials()
         if (creds.username.isNotBlank() && creds.password.isNotBlank()) {
-            val renewed = renewSession()
-            if (renewed && cookieJar.hasValidAuthCookies()) {
-                return LoginResult.Success(buildCurrentStatus())
-            }
-            // Renovação falhou: credenciais salvas não são mais válidas.
-            settingsRepository.clearCredentials()
-            cookieJar.clearAuthCookies()
-            _loginStatus.value = buildCurrentStatus()
+            return login(creds.username, creds.password)
         }
 
         return LoginResult.Failure(
