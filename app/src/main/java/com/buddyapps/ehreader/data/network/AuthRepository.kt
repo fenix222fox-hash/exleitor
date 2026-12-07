@@ -250,6 +250,38 @@ class AuthRepository @Inject constructor(
         }
     }
 
+    /**
+     * Garante que há uma sessão válida antes de uma operação que exige autenticação.
+     *
+     * Se já houver cookies válidos, retorna sucesso imediatamente.
+     * Se não houver mas existirem credenciais salvas, tenta [renewSession] de forma transparente
+     * antes de reportar erro ao usuário — assim uma sessão expirada não interrompe o fluxo.
+     */
+    suspend fun ensureAuthenticated(): LoginResult {
+        // Já autenticado com cookies válidos.
+        if (cookieJar.hasValidAuthCookies()) {
+            return LoginResult.Success(buildCurrentStatus())
+        }
+
+        // Tem credenciais salvas? Tenta renovar de forma transparente.
+        val creds = settingsRepository.getCredentials()
+        if (creds.username.isNotBlank() && creds.password.isNotBlank()) {
+            val renewed = renewSession()
+            if (renewed && cookieJar.hasValidAuthCookies()) {
+                return LoginResult.Success(buildCurrentStatus())
+            }
+            // Renovação falhou: credenciais salvas não são mais válidas.
+            settingsRepository.clearCredentials()
+            cookieJar.clearAuthCookies()
+            _loginStatus.value = buildCurrentStatus()
+        }
+
+        return LoginResult.Failure(
+            SourceError.AuthRequired,
+            context.getString(R.string.login_error_session)
+        )
+    }
+
     fun logout() {
         cookieJar.clearAuthCookies()
         settingsRepository.clearCredentials()
