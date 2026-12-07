@@ -48,9 +48,9 @@ class GalleryDownloadWorker @AssistedInject constructor(
         try {
             setForeground(notificationHelper.createForegroundInfo(gid, title, record.downloadedPages, record.pageCount))
         } catch (error: Exception) {
-            diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.ERROR)
-            libraryDao.updateDownloadStatus(gid, DownloadStatus.FAILED.name, error.message, System.currentTimeMillis())
-            return Result.failure()
+            // Foreground pode estar indisponível (ex. ForegroundServiceStartNotAllowedException
+            // no Android 12+ com o app em segundo plano). O download continua sem a
+            // notificação de progresso; a notificação final ainda é enviada.
         }
         diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.START)
         libraryDao.updateDownloadStatus(gid, DownloadStatus.DOWNLOADING.name, null, System.currentTimeMillis())
@@ -83,7 +83,8 @@ class GalleryDownloadWorker @AssistedInject constructor(
                         return Result.success()
                     }
                     if (verifiedTotal > 0 && page.pageNumber > verifiedTotal) {
-                        failedPages++
+                        // Página além do total conhecido: ignora sem contar como falha
+                        // (o total pode estar desatualizado em relação ao chunk).
                         continue
                     }
                     if (existingPages.containsKey(page.pageNumber)) continue
@@ -100,7 +101,7 @@ class GalleryDownloadWorker @AssistedInject constructor(
                         )
                         completedCount++
                         libraryDao.updateDownloadProgress(gid, completedCount, verifiedTotal, System.currentTimeMillis())
-                        setForeground(notificationHelper.createForegroundInfo(gid, detail.title, completedCount, verifiedTotal))
+                        runCatching { setForeground(notificationHelper.createForegroundInfo(gid, detail.title, completedCount, verifiedTotal)) }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (pageError: SourceException) {
