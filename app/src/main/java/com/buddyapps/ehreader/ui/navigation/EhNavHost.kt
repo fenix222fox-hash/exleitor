@@ -80,6 +80,7 @@ fun EhReaderRoot(
     val destination = backStackEntry?.destination
     val showBottomBar = destination?.let { dest ->
         dest.hasRoute<EhRoute.Search>() ||
+            dest.hasRoute<EhRoute.SearchWithTag>() ||
             dest.hasRoute<EhRoute.Popular>() ||
             dest.hasRoute<EhRoute.Library>()
     } ?: true
@@ -95,7 +96,7 @@ fun EhReaderRoot(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     NavigationBarItem(
-                        selected = destination?.hasRoute<EhRoute.Search>() == true,
+                        selected = destination?.hasRoute<EhRoute.Search>() == true || destination?.hasRoute<EhRoute.SearchWithTag>() == true,
                         onClick = {
                             navController.navigate(EhRoute.Search) {
                                 popUpTo(EhRoute.Search) { saveState = true }

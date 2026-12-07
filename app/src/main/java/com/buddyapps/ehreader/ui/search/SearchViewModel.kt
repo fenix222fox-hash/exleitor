@@ -2,6 +2,7 @@ package com.buddyapps.ehreader.ui.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.EhCategory
 import com.buddyapps.ehreader.domain.model.GallerySummary
 import com.buddyapps.ehreader.domain.model.SearchFilter
@@ -21,10 +22,15 @@ import com.buddyapps.ehreader.ui.common.RateLimitController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -62,6 +68,12 @@ class SearchViewModel @Inject constructor(
     private val _publishedTo = MutableStateFlow("")
     val publishedTo: StateFlow<String> = _publishedTo.asStateFlow()
     val savedSearches = settings.savedSearches
+
+    val favoriteIds: StateFlow<Set<Long>> = library.observeFavoriteIds()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    private val _messages = MutableSharedFlow<Int>(extraBufferCapacity = 4)
+    val messages: SharedFlow<Int> = _messages.asSharedFlow()
 
     private val _state = MutableStateFlow<UiState<List<GallerySummary>>>(UiState.Loading)
     val state: StateFlow<UiState<List<GallerySummary>>> = _state.asStateFlow()
@@ -267,42 +279,18 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    fun toggleFavorite(gid: Long, token: String, title: String, coverUrl: String, category: String, rating: Float, pageCount: Int, postedAt: String, language: String, fileSize: String, sourceSite: String) {
+    fun toggleFavorite(summary: GallerySummary) {
         viewModelScope.launch {
-            val entity = com.buddyapps.ehreader.data.local.GalleryEntity(
-                gid = gid,
-                token = token,
-                title = title,
-                subtitle = "",
-                coverUrl = coverUrl,
-                category = category,
-                uploader = "",
-                rating = rating,
-                pageCount = pageCount,
-                postedAt = postedAt,
-                language = language,
-                fileSize = fileSize,
-                sourceSite = sourceSite
-            )
-            val detail = com.buddyapps.ehreader.domain.model.GalleryDetail(
-                gid = gid,
-                token = token,
-                title = title,
-                subtitle = "",
-                coverUrl = coverUrl,
-                category = com.buddyapps.ehreader.domain.model.EhCategory.fromRaw(category),
-                uploader = "",
-                postedAt = postedAt,
-                language = language,
-                fileSize = fileSize,
-                pageCount = pageCount,
-                rating = rating,
-                ratingCount = 0,
-                favoriteCount = 0,
-                tags = emptyList(),
-                sourceSite = com.buddyapps.ehreader.domain.model.SourceSite.valueOf(sourceSite)
-            )
-            library.toggleFavorite(detail)
+            try {
+                val added = library.toggleFavorite(summary)
+                diagnostics.record(DiagnosticOperation.FAVORITE, DiagnosticOutcome.SUCCESS)
+                _messages.tryEmit(if (added) R.string.msg_favorite_added else R.string.msg_favorite_removed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                diagnostics.record(DiagnosticOperation.FAVORITE, DiagnosticOutcome.ERROR)
+                _messages.tryEmit(R.string.msg_action_failed)
+            }
         }
     }
 

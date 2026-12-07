@@ -20,8 +20,10 @@ enum class EhCategory(
         const val ALL_MASK: Int = 1023
 
         fun fromRaw(raw: String): EhCategory {
-            val normalized = raw.trim().lowercase()
-            return entries.firstOrNull { it.apiName.lowercase() == normalized } ?: MISC
+            val normalized = raw.trim().lowercase().replace('_', ' ').replace('-', ' ')
+            return entries.firstOrNull {
+                it.apiName.lowercase() == normalized || it.name.lowercase().replace('_', ' ') == normalized
+            } ?: MISC
         }
 
         fun toExcludedBitmask(selected: Set<EhCategory>): Int {

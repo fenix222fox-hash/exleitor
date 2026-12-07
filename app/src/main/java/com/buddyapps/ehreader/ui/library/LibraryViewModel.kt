@@ -1,5 +1,7 @@
 package com.buddyapps.ehreader.ui.library
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.buddyapps.ehreader.R
@@ -8,6 +10,7 @@ import com.buddyapps.ehreader.data.repository.LibraryRepository
 import com.buddyapps.ehreader.domain.model.DownloadedGallery
 import com.buddyapps.ehreader.domain.model.GallerySummary
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -32,6 +35,7 @@ data class LibraryUiState(
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val library: LibraryRepository,
     private val downloadManager: DownloadManagerRepository
 ) : ViewModel() {
@@ -110,10 +114,40 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    fun exportToCbz(gid: Long) {
+    data class CbzExportRequest(val gid: Long, val fileName: String)
+
+    private val _cbzExportRequests = MutableSharedFlow<CbzExportRequest>(extraBufferCapacity = 4)
+    val cbzExportRequests: SharedFlow<CbzExportRequest> = _cbzExportRequests.asSharedFlow()
+
+    /** Valida completude antes de abrir o picker de destino (CreateDocument). */
+    fun prepareCbzExport(gid: Long) {
         viewModelScope.launch {
-            library.exportToCbz(gid)?.let { cbz ->
-                // Notificar via UI? Por enquanto apenas salva o arquivo
+            try {
+                val info = library.cbzExportInfo(gid)
+                _cbzExportRequests.tryEmit(CbzExportRequest(gid, info.fileName))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: LibraryRepository.CbzIncompleteException) {
+                _messages.tryEmit(R.string.msg_cbz_incomplete)
+            } catch (_: Exception) {
+                _messages.tryEmit(R.string.msg_cbz_failed)
+            }
+        }
+    }
+
+    fun exportCbzTo(gid: Long, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val output = context.contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException("Não foi possível abrir o destino")
+                output.use { library.exportToCbz(gid, it) }
+                _messages.tryEmit(R.string.msg_cbz_exported)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: LibraryRepository.CbzIncompleteException) {
+                _messages.tryEmit(R.string.msg_cbz_incomplete)
+            } catch (_: Exception) {
+                _messages.tryEmit(R.string.msg_cbz_failed)
             }
         }
     }
