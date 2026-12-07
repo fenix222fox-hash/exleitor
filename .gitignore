@@ -13,3 +13,6 @@ captures/
 
 # Repomix (gerado localmente)
 repomix-output.xml
+
+# Kotlin/Native caches gerados localmente
+.kotlin/

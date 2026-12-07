@@ -9,7 +9,7 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
-val appVersionName = "1.5.2"
+val appVersionName = "1.5.3"
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
@@ -26,7 +26,7 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 26
+        versionCode = 27
         versionName = appVersionName
         buildConfigField("boolean", "BETA_DIAGNOSTICS", "${appVersionName.contains("beta")}")
     }
