@@ -60,7 +60,17 @@ class GalleryDetailViewModel @Inject constructor(
     val downloadBytes: StateFlow<Long> = _downloadBytes.asStateFlow()
 
     fun refreshDownloadBytes() {
-        viewModelScope.launch { _downloadBytes.value = library.downloadedBytesForGallery(gid) }
+        viewModelScope.launch {
+            try {
+                _downloadBytes.value = library.downloadedBytesForGallery(gid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Informational byte-count refresh: keep the previous value
+                // instead of crashing. No snackbar — a failure here is not
+                // an action the user asked for.
+            }
+        }
     }
 
     private val _messages = MutableSharedFlow<Int>(extraBufferCapacity = 4)
@@ -146,18 +156,34 @@ class GalleryDetailViewModel @Inject constructor(
     fun toggleFavorite() {
         val detail = (_state.value as? UiState.Success<GalleryDetail>)?.data ?: return
         viewModelScope.launch {
-            val added = library.toggleFavorite(detail)
-            diagnostics.record(DiagnosticOperation.FAVORITE, DiagnosticOutcome.SUCCESS)
-            _messages.tryEmit(if (added) R.string.msg_favorite_added else R.string.msg_favorite_removed)
+            try {
+                val added = library.toggleFavorite(detail)
+                diagnostics.record(DiagnosticOperation.FAVORITE, DiagnosticOutcome.SUCCESS)
+                _messages.tryEmit(if (added) R.string.msg_favorite_added else R.string.msg_favorite_removed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Was uncaught in viewModelScope and crashed the app (H1).
+                diagnostics.record(DiagnosticOperation.FAVORITE, DiagnosticOutcome.ERROR)
+                _messages.tryEmit(R.string.msg_action_failed)
+            }
         }
     }
 
     fun download() {
         val detail = (_state.value as? UiState.Success<GalleryDetail>)?.data ?: return
         viewModelScope.launch {
-            downloadManager.enqueueOrResume(detail)
-            diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.SUCCESS)
-            _messages.tryEmit(R.string.msg_download_queued)
+            try {
+                downloadManager.enqueueOrResume(detail)
+                diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.SUCCESS)
+                _messages.tryEmit(R.string.msg_download_queued)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Was uncaught in viewModelScope and crashed the app (H1).
+                diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.ERROR)
+                _messages.tryEmit(R.string.msg_action_failed)
+            }
         }
     }
 

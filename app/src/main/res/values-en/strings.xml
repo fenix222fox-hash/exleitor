@@ -130,6 +130,7 @@
     <string name="msg_favorite_added">Added to favorites</string>
     <string name="msg_favorite_removed">Removed from favorites</string>
     <string name="msg_download_queued">Download queued</string>
+    <string name="msg_action_failed">Could not complete the action. Try again.</string>
     <string name="page_count_short">%1$d pages</string>
     <string name="library_last_page">Last read: page %1$d</string>
     <string name="download_item_status">%1$s · %2$d of %3$d pages</string>
