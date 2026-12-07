@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.BufferedInputStream
 import java.util.zip.ZipOutputStream
 import java.util.zip.ZipEntry
@@ -229,28 +230,57 @@ class LibraryRepository @Inject constructor(
         return DownloadOutput(temp.absolutePath, target.absolutePath, temp.outputStream())
     }
 
+    /** Download parcial (.part) de uma página, ainda sem stream aberto. */
+    data class PartialDownload(
+        val tempPath: String,
+        val finalPath: String,
+        val length: Long,
+        val extension: String
+    )
+
     /**
-     * Retorna um DownloadOutput para retomada de download parcial, se existir um arquivo .part
-     * para a página. O stream é aberto em modo append para escrever no final do arquivo existente.
+     * Procura um arquivo .part da página para retomada com HTTP Range.
+     * Não abre stream nenhum: abrir com outputStream() truncaria o parcial
+     * antes de medir o tamanho, destruindo justamente o que seria retomado.
+     * A extensão vem do nome do temp (.page_0001.png.<id>.part), então o
+     * arquivo final mantém o formato real em vez de virar sempre .jpg.
      */
-    fun getExistingDownloadOutput(gid: Long, pageNumber: Int): DownloadOutput? {
+    fun findPartialDownload(gid: Long, pageNumber: Int): PartialDownload? {
         val dir = getGalleryDownloadDir(gid)
-        val name = "page_${pageNumber.toString().padStart(4, '0')}"
-        val tempFile = dir.listFiles()?.firstOrNull { f ->
-            f.name.startsWith(".$name.") && f.name.endsWith(".part")
-        } ?: return null
-        if (tempFile.length() <= 0L) return null
-        // Retorna um DownloadOutput apontando para o arquivo temp existente, com stream em append.
-        val id = tempFile.name.substringAfterLast(".$name.").substringBefore(".part")
-        return DownloadOutput(
+        val baseName = "page_${pageNumber.toString().padStart(4, '0')}"
+        val tempFile = dir.listFiles()
+            ?.filter { it.name.startsWith(".$baseName.") && it.name.endsWith(".part") && it.length() > 0L }
+            ?.maxByOrNull { it.length() }
+            ?: return null
+        // .page_0001.png.<id>.part -> png
+        val extension = tempFile.name.removePrefix(".$baseName.").substringBefore('.')
+            .takeIf { it.isNotBlank() } ?: "jpg"
+        return PartialDownload(
             tempPath = tempFile.absolutePath,
-            finalPath = File(dir, "$name.jpg").absolutePath,
-            stream = tempFile.outputStream().buffered(),
-            treeUri = null,
-            galleryDirectory = null,
-            tempName = tempFile.name,
-            finalName = "$name.jpg"
+            finalPath = File(dir, "$baseName.$extension").absolutePath,
+            length = tempFile.length(),
+            extension = extension
         )
+    }
+
+    /**
+     * Abre o parcial para escrita. Com append=true (resposta 206 confirmada)
+     * escreve no fim do arquivo; com append=false (servidor ignorou o Range
+     * e mandou 200) trunca e recomeça do zero.
+     */
+    fun openPartialDownloadOutput(partial: PartialDownload, append: Boolean): DownloadOutput {
+        val temp = File(partial.tempPath)
+        return DownloadOutput(
+            tempPath = partial.tempPath,
+            finalPath = partial.finalPath,
+            stream = FileOutputStream(temp, append).buffered(),
+            tempName = temp.name,
+            finalName = File(partial.finalPath).name
+        )
+    }
+
+    fun discardPartialDownload(partial: PartialDownload) {
+        runCatching { File(partial.tempPath).delete() }
     }
 
     fun finishDownloadOutput(output: DownloadOutput): String {

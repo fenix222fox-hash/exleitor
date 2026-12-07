@@ -80,8 +80,20 @@ interface LibraryDao {
     @Query("SELECT * FROM downloads WHERE gid = :gid LIMIT 1")
     suspend fun getDownload(gid: Long): DownloadEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertDownload(entity: DownloadEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDownloadIfMissing(entity: DownloadEntity): Long
+
+    @Update
+    suspend fun updateDownload(entity: DownloadEntity)
+
+    // Nunca usar REPLACE aqui: o SQLite deleta a linha conflitante antes de
+    // inserir, e a FK downloaded_pages -> downloads ON DELETE CASCADE apagaria
+    // os registros das páginas já baixadas ao re-enfileirar um download.
+    @Transaction
+    suspend fun upsertDownload(entity: DownloadEntity) {
+        insertDownloadIfMissing(entity)
+        updateDownload(entity)
+    }
 
     @Query("UPDATE downloads SET status = :status, errorMessage = :errorMessage, updatedAt = :updatedAt WHERE gid = :gid")
     suspend fun setDownloadStatus(gid: Long, status: String, errorMessage: String?, updatedAt: Long): Int

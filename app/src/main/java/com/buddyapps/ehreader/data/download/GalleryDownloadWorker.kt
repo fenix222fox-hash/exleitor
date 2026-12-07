@@ -22,7 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlin.math.ceil
@@ -188,26 +187,49 @@ class GalleryDownloadWorker @AssistedInject constructor(
         }
     }
 
+    /** Sinaliza que o parcial não serve mais e a página deve recomeçar sem Range. */
+    private class RetryWithoutRangeException : Exception()
+
     private suspend fun downloadImageToStorage(
         url: String,
         referer: String,
         gid: Long,
         pageNumber: Int
     ): String = withContext(Dispatchers.IO) {
-        // Verifica se já existe um download parcial para retomar com Range
-        val existingOutput = libraryRepository.getExistingDownloadOutput(gid, pageNumber)
-        val existingLength = existingOutput?.tempPath?.let { File(it).length() } ?: 0L
-        val rangeHeader = if (existingLength > 0) "bytes=$existingLength-" else null
+        var partial = libraryRepository.findPartialDownload(gid, pageNumber)
+        while (true) {
+            try {
+                return@withContext downloadImageAttempt(url, referer, gid, pageNumber, partial)
+            } catch (retry: RetryWithoutRangeException) {
+                // 416, Content-Range inválido ou formato mudou: descarta o
+                // parcial e tenta de novo do zero, uma única vez.
+                partial?.let { libraryRepository.discardPartialDownload(it) }
+                partial = null
+            }
+        }
+    }
+
+    private fun downloadImageAttempt(
+        url: String,
+        referer: String,
+        gid: Long,
+        pageNumber: Int,
+        partial: LibraryRepository.PartialDownload?
+    ): String {
+        val existingLength = partial?.length ?: 0L
         val requestBuilder = Request.Builder().url(url)
             .header("User-Agent", RequestCoordinator.REALISTIC_USER_AGENT)
             .header("Referer", referer)
-        if (rangeHeader != null) {
-            requestBuilder.header("Range", rangeHeader)
+        if (existingLength > 0L) {
+            requestBuilder.header("Range", "bytes=$existingLength-")
         }
         okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
             when (response.code) {
                 200, 206 -> { /* OK ou conteúdo parcial */ }
-                416 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Range não satisfatível para página $pageNumber"))
+                416 -> {
+                    if (partial != null) throw RetryWithoutRangeException()
+                    throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Range não satisfatível para página $pageNumber"))
+                }
                 401 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.AuthRequired, "HTTP 401 ao baixar página $pageNumber")
                 403 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Blocked("HTTP 403 ao baixar página $pageNumber"))
                 404, 410 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Página $pageNumber não encontrada (HTTP ${response.code})"))
@@ -215,8 +237,22 @@ class GalleryDownloadWorker @AssistedInject constructor(
                 500, 502, 503, 504 -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.ServiceUnavailable(response.code))
             }
             if (!response.isSuccessful) throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("HTTP ${response.code} ao baixar página $pageNumber"))
+
+            // Append só com 206 confirmado e Content-Range começando
+            // exatamente onde o parcial parou. Qualquer outra coisa com
+            // parcial presente invalida a retomada.
+            val append = when {
+                response.code == 206 && partial != null &&
+                    parseContentRangeStart(response.header("Content-Range")) == existingLength -> true
+                response.code == 206 -> throw RetryWithoutRangeException()
+                else -> false
+            }
+            val startLength = if (append) existingLength else 0L
+
             val body = response.body ?: throw IOException("Corpo vazio ao baixar página $pageNumber")
-            if (body.contentLength() > MAX_IMAGE_BYTES) throw IOException("Imagem excede o limite de tamanho")
+            if (body.contentLength() > 0 && startLength + body.contentLength() > MAX_IMAGE_BYTES) {
+                throw IOException("Imagem excede o limite de tamanho")
+            }
             val contentType = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
             if (contentType.startsWith("text/")) throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("O servidor retornou uma página de erro em vez de uma imagem"))
             val ext = when {
@@ -227,40 +263,58 @@ class GalleryDownloadWorker @AssistedInject constructor(
                 contentType.isBlank() || contentType == "application/octet-stream" -> "jpg"
                 else -> throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Tipo de arquivo inesperado: $contentType"))
             }
-            val output = if (existingOutput != null) {
-                existingOutput
-            } else {
-                libraryRepository.openDownloadOutput(gid, pageNumber, ext)
+            if (append && partial != null && ext != partial.extension) throw RetryWithoutRangeException()
+
+            val output = when {
+                partial != null && (append || ext == partial.extension) ->
+                    libraryRepository.openPartialDownloadOutput(partial, append)
+                partial != null -> {
+                    // Servidor ignorou o Range e o formato mudou: o parcial
+                    // antigo não serve nem como arquivo final.
+                    libraryRepository.discardPartialDownload(partial)
+                    libraryRepository.openDownloadOutput(gid, pageNumber, ext)
+                }
+                else -> libraryRepository.openDownloadOutput(gid, pageNumber, ext)
             }
+            var discardOnError = false
             try {
                 val input = java.io.BufferedInputStream(body.byteStream())
-                input.mark(512)
-                val prefix = ByteArray(128)
-                val prefixLength = input.read(prefix).coerceAtLeast(0)
-                input.reset()
-                val prefixText = prefix.copyOf(prefixLength).toString(Charsets.UTF_8).trimStart().lowercase()
-                if (prefixText.startsWith("<!doctype html") || prefixText.startsWith("<html") || prefixText.startsWith("<head")) {
-                    throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("O servidor retornou HTML em vez de uma imagem"))
+                if (startLength == 0L) {
+                    input.mark(512)
+                    val prefix = ByteArray(128)
+                    val prefixLength = input.read(prefix).coerceAtLeast(0)
+                    input.reset()
+                    val prefixText = prefix.copyOf(prefixLength).toString(Charsets.UTF_8).trimStart().lowercase()
+                    if (prefixText.startsWith("<!doctype html") || prefixText.startsWith("<html") || prefixText.startsWith("<head")) {
+                        discardOnError = true
+                        throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("O servidor retornou HTML em vez de uma imagem"))
+                    }
                 }
-                // Se é resposta 206 (conteúdo parcial), anexa ao arquivo existente
-                val appendMode = response.code == 206 && existingOutput != null
                 input.use { source -> output.stream.use { target ->
                     val buffer = ByteArray(COPY_BUFFER_BYTES)
-                    var total = 0L
+                    var total = startLength
                     while (true) {
                         if (isStopped) throw CancellationException("Download interrompido")
                         val count = source.read(buffer)
                         if (count < 0) break
                         total += count
-                        if (total > MAX_IMAGE_BYTES) throw IOException("Imagem excede o limite de tamanho")
+                        if (total > MAX_IMAGE_BYTES) {
+                            discardOnError = true
+                            throw IOException("Imagem excede o limite de tamanho")
+                        }
                         target.write(buffer, 0, count)
                     }
                     target.flush()
                 } }
                 if (isStopped) throw CancellationException("Download interrompido")
-                libraryRepository.finishDownloadOutput(output)
+                return libraryRepository.finishDownloadOutput(output)
             } catch (error: Exception) {
-                libraryRepository.discardDownloadOutput(output)
+                // Conteúdo inválido descarta o temp. Erro transitório ou
+                // cancelamento preserva o .part local para retomar depois;
+                // temp em pasta personalizada (SAF) não é retomável, descarta.
+                if (discardOnError || output.treeUri != null) {
+                    libraryRepository.discardDownloadOutput(output)
+                }
                 throw error
             }
         }
@@ -275,5 +329,12 @@ class GalleryDownloadWorker @AssistedInject constructor(
         const val KEY_TITLE = "title"
 
         fun uniqueWorkName(gid: Long): String = "download_gallery_$gid"
+
+        /** Extrai o início de um header Content-Range ("bytes 123-456/789"). */
+        internal fun parseContentRangeStart(header: String?): Long? {
+            val value = header?.trim()?.lowercase() ?: return null
+            if (!value.startsWith("bytes ")) return null
+            return value.removePrefix("bytes ").substringBefore('-').trim().toLongOrNull()
+        }
     }
 }
