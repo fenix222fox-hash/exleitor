@@ -48,9 +48,9 @@ class GalleryDownloadWorker @AssistedInject constructor(
         try {
             setForeground(notificationHelper.createForegroundInfo(gid, title, record.downloadedPages, record.pageCount))
         } catch (error: Exception) {
+            // No Android 12+ o sistema pode negar o foreground quando o app está em segundo plano.
+            // Não aborta o download: continua sem notificação de progresso parcial.
             diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.ERROR)
-            libraryDao.updateDownloadStatus(gid, DownloadStatus.FAILED.name, error.message, System.currentTimeMillis())
-            return Result.failure()
         }
         diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.START)
         libraryDao.updateDownloadStatus(gid, DownloadStatus.DOWNLOADING.name, null, System.currentTimeMillis())
@@ -83,7 +83,7 @@ class GalleryDownloadWorker @AssistedInject constructor(
                         return Result.success()
                     }
                     if (verifiedTotal > 0 && page.pageNumber > verifiedTotal) {
-                        failedPages++
+                        // Página "fantasma" além do total conhecido: ignora sem contar como falha.
                         continue
                     }
                     if (existingPages.containsKey(page.pageNumber)) continue
@@ -100,7 +100,9 @@ class GalleryDownloadWorker @AssistedInject constructor(
                         )
                         completedCount++
                         libraryDao.updateDownloadProgress(gid, completedCount, verifiedTotal, System.currentTimeMillis())
-                        setForeground(notificationHelper.createForegroundInfo(gid, detail.title, completedCount, verifiedTotal))
+                        runCatching {
+                            setForeground(notificationHelper.createForegroundInfo(gid, detail.title, completedCount, verifiedTotal))
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (pageError: SourceException) {

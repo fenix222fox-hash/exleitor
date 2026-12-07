@@ -1,5 +1,6 @@
 package com.buddyapps.ehreader.ui.settings
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -280,114 +281,152 @@ fun SettingsScreen(
 
             if (selectedCategory == 3) {
                 item {
-                SectionTitle(stringResource(R.string.settings_download_folder_title))
-                Text(
-                    text = stringResource(
-                        if (customDownloadFolder.isNullOrBlank()) R.string.settings_download_folder_default
-                        else R.string.settings_download_folder_custom
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(
-                    onClick = { folderPicker.launch(null) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                ) {
-                    Text(stringResource(R.string.settings_download_folder_choose))
-                }
-                if (!customDownloadFolder.isNullOrBlank()) {
-                    OutlinedButton(
-                        onClick = { viewModel.setCustomDownloadFolder(null) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    SectionTitle(stringResource(R.string.settings_category_downloads))
+                    // ---- Pasta de downloads ----
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
                     ) {
-                        Text(stringResource(R.string.settings_download_folder_reset))
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_download_folder_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (customDownloadFolder.isNullOrBlank()) R.string.settings_download_folder_default
+                                    else R.string.settings_download_folder_custom
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = { folderPicker.launch(null) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Text(stringResource(R.string.settings_download_folder_choose))
+                            }
+                            if (!customDownloadFolder.isNullOrBlank()) {
+                                OutlinedButton(
+                                    onClick = { viewModel.setCustomDownloadFolder(null) },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                ) {
+                                    Text(stringResource(R.string.settings_download_folder_reset))
+                                }
+                            }
+                        }
+                    }
+                    // ---- Armazenamento ----
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_storage_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_storage_size, storageBytes / (1024f * 1024f)),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_storage_available, availableBytes / (1024f * 1024f)),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            if (availableBytes < 512L * 1024L * 1024L) {
+                                Text(stringResource(R.string.settings_storage_low), color = MaterialTheme.colorScheme.error)
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::clearOldDownloads,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Text(stringResource(R.string.settings_storage_clear_old))
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::clearImageCache,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Text(stringResource(R.string.settings_cache_clear))
+                            }
+                        }
+                    }
+                    // ---- Notificações ----
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_notifications_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            SettingSwitch(R.string.settings_notify_complete, settings.notifyDownloadComplete, viewModel::setNotifyComplete)
+                            SettingSwitch(R.string.settings_notify_failure, settings.notifyDownloadFailure, viewModel::setNotifyFailure)
+                            SettingSwitch(R.string.settings_notify_updates, settings.notifyUpdates) { enabled ->
+                                if (!enabled) viewModel.setNotifyUpdates(false)
+                                else if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                    viewModel.setNotifyUpdates(true)
+                                } else {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            }
+                        }
+                    }
+                    // ---- Backup e restauração ----
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_backup_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(stringResource(R.string.settings_backup_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Button(
+                                onClick = { exportPicker.launch("exleitor-backup.json") },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Text(stringResource(R.string.settings_backup_export))
+                            }
+                            OutlinedButton(
+                                onClick = { importPicker.launch(arrayOf("application/json", "text/*")) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Text(stringResource(R.string.settings_backup_import))
+                            }
+                        }
                     }
                 }
-            }
-            }
-
-            if (selectedCategory == 1) {
-                item {
-                SectionTitle(stringResource(R.string.settings_theme_title))
-                SingleChoiceRow(
-                    values = ThemeFlavor.entries,
-                    selected = settings.themeFlavor,
-                    onSelect = viewModel::setThemeFlavor,
-                    label = { it.displayLabel() }
-                )
-            }
-            }
-
-            if (selectedCategory == 1) {
-                item {
-                SectionTitle(stringResource(R.string.settings_mode_title))
-                SingleChoiceRow(
-                    values = ThemeMode.entries,
-                    selected = settings.themeMode,
-                    onSelect = viewModel::setThemeMode,
-                    label = { it.displayLabel() }
-                )
-            }
-            }
-
-            if (selectedCategory == 2) {
-                item {
-                SectionTitle(stringResource(R.string.settings_quality_title))
-                SingleChoiceRow(
-                    values = ImageQuality.entries,
-                    selected = settings.imageQuality,
-                    onSelect = viewModel::setImageQuality,
-                    label = { it.displayLabel() }
-                )
-            }
-            }
-
-            if (selectedCategory == 2) {
-                item {
-                SectionTitle(stringResource(R.string.settings_reading_title))
-                SingleChoiceRow(values = ReadingMode.entries, selected = settings.readingMode, onSelect = viewModel::setReadingMode, label = { it.displayLabel() })
-                SettingSwitch(R.string.settings_gallery_previews, settings.showGalleryPagePreviews, viewModel::setShowGalleryPagePreviews)
-                Text(
-                    text = if (settings.readerBrightness == -1f) stringResource(R.string.settings_brightness_system)
-                    else stringResource(R.string.settings_brightness_value, (settings.readerBrightness * 100).toInt()),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Slider(value = settings.readerBrightness, onValueChange = viewModel::setReaderBrightness, valueRange = -1f..1f)
-                Text(stringResource(R.string.settings_saturation, settings.imageSaturation), style = MaterialTheme.typography.bodyMedium)
-                Slider(value = settings.imageSaturation, onValueChange = viewModel::setImageSaturation, valueRange = 0f..2f)
-                Text(stringResource(R.string.settings_contrast, settings.imageContrast), style = MaterialTheme.typography.bodyMedium)
-                Slider(value = settings.imageContrast, onValueChange = viewModel::setImageContrast, valueRange = 0.5f..1.5f)
-                Text(stringResource(R.string.settings_autoscroll, settings.autoScrollSeconds), style = MaterialTheme.typography.bodyMedium)
-                Slider(value = settings.autoScrollSeconds.toFloat(), onValueChange = { viewModel.setAutoScrollSeconds(it.toInt()) }, valueRange = 0f..60f, steps = 11)
-                SettingSwitch(R.string.settings_rotation_lock, settings.lockRotation, viewModel::setRotationLock)
-            }
-            }
-
-            if (selectedCategory == 3) {
-                item {
-                SectionTitle(stringResource(R.string.settings_storage_title))
-                Text(stringResource(R.string.settings_storage_size, storageBytes / (1024f * 1024f)), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.settings_storage_available, availableBytes / (1024f * 1024f)), style = MaterialTheme.typography.bodyMedium)
-                if (availableBytes < 512L * 1024L * 1024L) Text(stringResource(R.string.settings_storage_low), color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = viewModel::clearOldDownloads, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_storage_clear_old)) }
-                OutlinedButton(onClick = viewModel::clearImageCache, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_cache_clear)) }
-            }
-            }
-
-            if (selectedCategory == 3) {
-                item {
-                SectionTitle(stringResource(R.string.settings_notifications_title))
-                SettingSwitch(R.string.settings_notify_complete, settings.notifyDownloadComplete, viewModel::setNotifyComplete)
-                SettingSwitch(R.string.settings_notify_failure, settings.notifyDownloadFailure, viewModel::setNotifyFailure)
-                SettingSwitch(R.string.settings_notify_updates, settings.notifyUpdates) { enabled ->
-                    if (!enabled) viewModel.setNotifyUpdates(false)
-                    else if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                        viewModel.setNotifyUpdates(true)
-                    } else {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                }
-            }
             }
 
             if (selectedCategory == 3 && BuildConfig.BETA_DIAGNOSTICS) {

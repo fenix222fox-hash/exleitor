@@ -57,16 +57,14 @@ class EHentaiParser {
         val items = mutableListOf<GallerySummary>()
         val seenGids = HashSet<Long>()
 
-        if (doc.selectFirst(Selectors.LIST_CONTAINER) == null) {
-            throw SourceException(SourceError.Unknown("A página não contém uma lista de galerias reconhecida"))
-        }
         val pageText = doc.text().lowercase()
         val listContainer = doc.selectFirst(Selectors.LIST_CONTAINER)
-        if (listContainer == null && listOf("no galleries found", "no results found", "no galleries to display")
-                .none(pageText::contains)) {
-            throw SourceException(SourceError.Unknown("A página não contém uma lista de galerias reconhecida"))
-        }
         if (listContainer == null) {
+            // Resultado vazio legítimo (busca sem galerias) não é erro.
+            if (listOf("no galleries found", "no results found", "no galleries to display")
+                    .none(pageText::contains)) {
+                throw SourceException(SourceError.Unknown("A página não contém uma lista de galerias reconhecida"))
+            }
             return PagedGalleryResult(emptyList(), null, false)
         }
         val gridCards = doc.select(Selectors.LIST_GRID_CARDS)
