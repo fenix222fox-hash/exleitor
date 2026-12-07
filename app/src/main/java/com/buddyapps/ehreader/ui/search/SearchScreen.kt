@@ -77,9 +77,14 @@ fun SearchScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier,
+    initialQuery: String = "",
     viewModel: SearchViewModel = hiltViewModel()
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
+
+    LaunchedEffect(initialQuery) {
+        viewModel.onQueryChange(initialQuery)
+    }
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val translatedOnly by viewModel.translatedOnly.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()

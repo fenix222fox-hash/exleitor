@@ -279,6 +279,74 @@ fun SettingsScreen(
             }
             }
 
+            if (selectedCategory == 1) {
+                item {
+                SectionTitle(stringResource(R.string.settings_mode_title))
+                SingleChoiceRow(
+                    values = ThemeMode.entries,
+                    selected = settings.themeMode,
+                    onSelect = viewModel::setThemeMode,
+                    label = { it.displayLabel() }
+                )
+                SectionTitle(stringResource(R.string.settings_site_title))
+                SingleChoiceRow(
+                    values = SourceSite.entries,
+                    selected = settings.sourceSite,
+                    onSelect = viewModel::setSourceSite,
+                    label = { it.displayLabel() }
+                )
+                Text(
+                    text = stringResource(R.string.settings_site_warning),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                SectionTitle(stringResource(R.string.settings_gallery_layout_title))
+                SingleChoiceRow(
+                    values = GalleryListLayout.entries,
+                    selected = settings.galleryListLayout,
+                    onSelect = viewModel::setGalleryListLayout,
+                    label = { it.displayLabel() }
+                )
+                Text(stringResource(R.string.settings_gallery_layout_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            }
+
+            if (selectedCategory == 2) {
+                item {
+                SectionTitle(stringResource(R.string.settings_theme_title))
+                SingleChoiceRow(
+                    values = ThemeFlavor.entries,
+                    selected = settings.themeFlavor,
+                    onSelect = viewModel::setThemeFlavor,
+                    label = { it.displayLabel() }
+                )
+                SectionTitle(stringResource(R.string.settings_quality_title))
+                SingleChoiceRow(
+                    values = ImageQuality.entries,
+                    selected = settings.imageQuality,
+                    onSelect = viewModel::setImageQuality,
+                    label = { it.displayLabel() }
+                )
+                SectionTitle(stringResource(R.string.settings_reading_title))
+                SingleChoiceRow(values = ReadingMode.entries, selected = settings.readingMode, onSelect = viewModel::setReadingMode, label = { it.displayLabel() })
+                SettingSwitch(R.string.settings_gallery_previews, settings.showGalleryPagePreviews, viewModel::setShowGalleryPagePreviews)
+                Text(
+                    text = if (settings.readerBrightness == -1f) stringResource(R.string.settings_brightness_system)
+                    else stringResource(R.string.settings_brightness_value, (settings.readerBrightness * 100).toInt()),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Slider(value = settings.readerBrightness, onValueChange = viewModel::setReaderBrightness, valueRange = -1f..1f)
+                Text(stringResource(R.string.settings_saturation, settings.imageSaturation), style = MaterialTheme.typography.bodyMedium)
+                Slider(value = settings.imageSaturation, onValueChange = viewModel::setImageSaturation, valueRange = 0f..2f)
+                Text(stringResource(R.string.settings_contrast, settings.imageContrast), style = MaterialTheme.typography.bodyMedium)
+                Slider(value = settings.imageContrast, onValueChange = viewModel::setImageContrast, valueRange = 0.5f..1.5f)
+                Text(stringResource(R.string.settings_autoscroll, settings.autoScrollSeconds), style = MaterialTheme.typography.bodyMedium)
+                Slider(value = settings.autoScrollSeconds.toFloat(), onValueChange = { viewModel.setAutoScrollSeconds(it.toInt()) }, valueRange = 0f..60f, steps = 11)
+                SettingSwitch(R.string.settings_rotation_lock, settings.lockRotation, viewModel::setRotationLock)
+            }
+            }
+
             if (selectedCategory == 3) {
                 item {
                     SectionTitle(stringResource(R.string.settings_category_downloads))
@@ -437,15 +505,6 @@ fun SettingsScreen(
                         Text(stringResource(R.string.settings_diagnostics_export))
                     }
                 }
-            }
-
-            if (selectedCategory == 3) {
-                item {
-                SectionTitle(stringResource(R.string.settings_backup_title))
-                Text(stringResource(R.string.settings_backup_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = { exportPicker.launch("exleitor-backup.json") }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_backup_export)) }
-                OutlinedButton(onClick = { importPicker.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.settings_backup_import)) }
-            }
             }
 
             if (selectedCategory == 1) {

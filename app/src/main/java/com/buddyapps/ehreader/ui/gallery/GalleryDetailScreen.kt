@@ -70,6 +70,7 @@ import com.buddyapps.ehreader.ui.common.placeholderShimmer
 fun GalleryDetailScreen(
     onBack: () -> Unit,
     onOpenReader: (Long, String, String, Int, Int) -> Unit,
+    onSearchByTag: (String) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier,
@@ -88,6 +89,12 @@ fun GalleryDetailScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(viewModel, context) {
         viewModel.messages.collect { messageRes -> snackbarHostState.showSnackbar(context.getString(messageRes)) }
+    }
+
+    LaunchedEffect(viewModel.searchTag) {
+        viewModel.searchTag.collect { tag ->
+            onSearchByTag(tag)
+        }
     }
 
     Scaffold(
@@ -144,6 +151,7 @@ fun GalleryDetailScreen(
                     },
                     onDownload = viewModel::download,
                     onFavorite = viewModel::toggleFavorite,
+                    onSearchByTag = onSearchByTag,
                     downloadState = downloaded,
                     downloadBytes = downloadBytes,
                     previews = previews,
@@ -164,6 +172,7 @@ private fun DetailContent(
     onOpen: () -> Unit,
     onDownload: () -> Unit,
     onFavorite: () -> Unit,
+    onSearchByTag: (String) -> Unit,
     downloadState: com.buddyapps.ehreader.domain.model.DownloadedGallery?,
     downloadBytes: Long,
     previews: List<com.buddyapps.ehreader.domain.model.GalleryPage>,
@@ -270,20 +279,11 @@ private fun DetailContent(
                     Text(stringResource(R.string.detail_tags), style = MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         detail.tags.forEach { tag ->
-                            androidx.compose.material3.Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            ) {
-                                Text(
-                                    text = tag.fullTag,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                                )
-                            }
+                            androidx.compose.material3.AssistChip(
+                                onClick = { onSearchByTag(tag.fullTag) },
+                                label = { Text(tag.fullTag, style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.heightIn(min = 32.dp)
+                            )
                         }
                     }
                 }

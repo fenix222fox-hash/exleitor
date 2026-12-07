@@ -45,6 +45,9 @@ sealed interface EhRoute {
     data object Search : EhRoute
 
     @Serializable
+    data class SearchWithTag(val tag: String) : EhRoute
+
+    @Serializable
     data object Popular : EhRoute
 
     @Serializable
@@ -179,6 +182,19 @@ fun EhNavHost(
                 )
             }
 
+            composable<EhRoute.SearchWithTag> { entry ->
+                val tag = entry.toRoute<EhRoute.SearchWithTag>().tag
+                SearchScreen(
+                    onOpenGallery = { gid, token ->
+                        navController.navigate(EhRoute.Gallery(gid, token))
+                    },
+                    onSettings = { navController.navigate(EhRoute.Settings) },
+                    initialQuery = tag,
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this@composable
+                )
+            }
+
             composable<EhRoute.Popular> {
                 PopularScreen(
                     onOpenGallery = { gid, token ->
@@ -213,6 +229,9 @@ fun EhNavHost(
                         navController.navigate(
                             EhRoute.Reader(gid, token, title, startPage, pageCount)
                         )
+                    },
+                    onSearchByTag = { tag ->
+                        navController.navigate(EhRoute.SearchWithTag(tag))
                     },
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this@composable

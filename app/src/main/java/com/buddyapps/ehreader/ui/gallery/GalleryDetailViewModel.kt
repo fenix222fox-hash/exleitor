@@ -66,6 +66,13 @@ class GalleryDetailViewModel @Inject constructor(
     private val _messages = MutableSharedFlow<Int>(extraBufferCapacity = 4)
     val messages: SharedFlow<Int> = _messages.asSharedFlow()
 
+    private val _searchTag = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val searchTag: SharedFlow<String> = _searchTag.asSharedFlow()
+
+    fun searchByTag(tag: String) {
+        _searchTag.tryEmit(tag)
+    }
+
     val isFavorite: StateFlow<Boolean> = library.observeIsFavorite(gid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
