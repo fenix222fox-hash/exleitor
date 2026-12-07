@@ -84,6 +84,9 @@ fun SearchScreen(
 
     LaunchedEffect(initialQuery) {
         viewModel.onQueryChange(initialQuery)
+        if (initialQuery.isNotBlank()) {
+            viewModel.submit()
+        }
     }
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val translatedOnly by viewModel.translatedOnly.collectAsStateWithLifecycle()
@@ -325,7 +328,7 @@ fun SearchScreen(
                                         token = summary.token,
                                         title = summary.title,
                                         coverUrl = summary.coverUrl,
-                                        category = summary.category.name,
+                                        category = summary.category.apiName,
                                         rating = summary.rating,
                                         pageCount = summary.pageCount,
                                         postedAt = summary.postedAt,

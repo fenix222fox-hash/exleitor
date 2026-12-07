@@ -125,7 +125,8 @@ class SettingsRepository @Inject constructor(
             notifyDownloadComplete = prefs.getBoolean(KEY_NOTIFY_COMPLETE, true),
             notifyDownloadFailure = prefs.getBoolean(KEY_NOTIFY_FAILURE, true),
             notifyUpdates = prefs.getBoolean(KEY_NOTIFY_UPDATES, false),
-            interfaceLanguage = prefs.getString(KEY_INTERFACE_LANGUAGE, "system") ?: "system"
+            interfaceLanguage = prefs.getString(KEY_INTERFACE_LANGUAGE, "system") ?: "system",
+            diskCacheSizeMb = prefs.getInt(KEY_DISK_CACHE_SIZE, DEFAULT_DISK_CACHE_MB).coerceIn(64, 2048)
         )
     }
 

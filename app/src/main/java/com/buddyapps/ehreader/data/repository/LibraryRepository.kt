@@ -165,7 +165,7 @@ class LibraryRepository @Inject constructor(
         // Remove também o diretório legado, usado pelas versões anteriores.
         File(File(context.filesDir, "downloads"), gid.toString()).deleteRecursively()
         if (failures.isNotEmpty()) {
-            throw IllegalStateException(failures.joinToString("; "))
+            diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.ERROR, DiagnosticDetail.FILE_SYSTEM)
         }
     }
 

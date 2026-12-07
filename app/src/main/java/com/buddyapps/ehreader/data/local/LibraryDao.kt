@@ -80,8 +80,17 @@ interface LibraryDao {
     @Query("SELECT * FROM downloads WHERE gid = :gid LIMIT 1")
     suspend fun getDownload(gid: Long): DownloadEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertDownload(entity: DownloadEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDownload(entity: DownloadEntity)
+
+    @Update
+    suspend fun updateDownload(entity: DownloadEntity)
+
+    @Transaction
+    suspend fun upsertDownload(entity: DownloadEntity) {
+        insertDownload(entity)
+        updateDownload(entity)
+    }
 
     @Query("UPDATE downloads SET status = :status, errorMessage = :errorMessage, updatedAt = :updatedAt WHERE gid = :gid")
     suspend fun setDownloadStatus(gid: Long, status: String, errorMessage: String?, updatedAt: Long): Int
