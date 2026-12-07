@@ -1,6 +1,8 @@
 package com.buddyapps.ehreader.ui.library
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.combinedClickable
@@ -99,6 +101,18 @@ fun LibraryScreen(
     androidx.compose.runtime.LaunchedEffect(viewModel, context) {
         viewModel.messages.collect { messageRes -> snackbarHostState.showSnackbar(context.getString(messageRes)) }
     }
+    var pendingCbzGid by remember { mutableStateOf<Long?>(null) }
+    val cbzPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val gid = pendingCbzGid
+        pendingCbzGid = null
+        if (uri != null && gid != null) viewModel.exportCbzTo(gid, uri)
+    }
+    androidx.compose.runtime.LaunchedEffect(viewModel) {
+        viewModel.cbzExportRequests.collect { request ->
+            pendingCbzGid = request.gid
+            cbzPicker.launch(request.fileName)
+        }
+    }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val libraryPrefs = remember(context) { context.getSharedPreferences("library_view", android.content.Context.MODE_PRIVATE) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -138,8 +152,7 @@ fun LibraryScreen(
         val filtered = rows.filter { row ->
             (query.isBlank() || row.title.contains(query, true) || row.tagsPreview.any { it.contains(query, true) }) &&
                 (language == null || row.language.contains(language!!, true)) &&
-                (categoryFilter == null || row.category == categoryFilter) &&
-                (!unreadOnly || row.tagsPreview.isEmpty()) // placehold: não lidos via histórico não tem marca direta aqui
+                (categoryFilter == null || row.category == categoryFilter)
         }
         return when (sort) {
             LibrarySort.ADDED -> filtered
@@ -151,10 +164,22 @@ fun LibraryScreen(
         }
     }
 
+    val progressByGid = ui.history.associate { it.gallery.gid to it.lastReadPage }
+    val filteredDownloads = ui.downloads.filter { item ->
+        (query.isBlank() || item.title.contains(query, ignoreCase = true)) &&
+            (categoryFilter == null || item.category == categoryFilter) &&
+            (!unreadOnly || (progressByGid[item.gid] ?: 1) <= 1)
+    }.sortedWith(when (sort) {
+        LibrarySort.NAME -> compareBy { it.title.lowercase() }
+        LibrarySort.PAGES -> compareByDescending { it.pageCount }
+        LibrarySort.RATING, LibrarySort.TAGS, LibrarySort.LANGUAGE -> compareByDescending { it.updatedAt }
+        LibrarySort.ADDED -> compareByDescending { it.updatedAt }
+    })
+
     val allCurrentIds = when (selectedTab) {
-        0 -> sortRows(ui.favorites.map { it.gallery }).map { it.gid }
-        1 -> sortRows(ui.history.map { it.gallery }).map { it.gid }
-        else -> ui.downloads.map { it.gid }
+        0 -> sortRows(ui.favorites.filter { !unreadOnly || it.lastReadPage <= 1 }.map { it.gallery }).map { it.gid }
+        1 -> sortRows(ui.history.filter { !unreadOnly || it.lastReadPage <= 1 }.map { it.gallery }).map { it.gid }
+        else -> filteredDownloads.map { it.gid }
     }.toSet()
 
     Scaffold(
@@ -225,7 +250,7 @@ fun LibraryScreen(
 
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box {
-                        FilterChip(selected = categoryFilter != null, onClick = { categoryMenu = true }, label = { Text(stringResource(R.string.settings_gallery_layout_title)) })
+                        FilterChip(selected = categoryFilter != null, onClick = { categoryMenu = true }, label = { Text(categoryFilter?.apiName ?: stringResource(R.string.library_filter_all_categories)) })
                         DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.library_filter_all_categories)) }, onClick = { categoryFilter = null; categoryMenu = false })
                             EhCategory.entries.forEach { cat ->
@@ -236,13 +261,7 @@ fun LibraryScreen(
                             }
                         }
                     }
-                    Box {
-                        FilterChip(selected = unreadOnly, onClick = { unreadOnly = true }, label = { Text(stringResource(R.string.library_filter_unread_only)) })
-                        DropdownMenu(expanded = unreadOnly, onDismissRequest = { unreadOnly = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.library_filter_unread_off)) }, onClick = { unreadOnly = false; categoryMenu = false })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.library_filter_unread_on)) }, onClick = { unreadOnly = true; categoryMenu = false })
-                        }
-                    }
+                    FilterChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly }, label = { Text(stringResource(R.string.library_filter_unread_only)) })
                 }
 
             when (selectedTab) {
@@ -265,14 +284,9 @@ fun LibraryScreen(
                     )
                 }
                 else -> {
-                    if (ui.downloads.isEmpty()) EmptyActions(R.string.library_empty_downloads, onSearch, onPopular)
+                    if (filteredDownloads.isEmpty()) EmptyActions(R.string.library_empty_downloads, onSearch, onPopular)
                     else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(ui.downloads.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.sortedWith(when (sort) {
-                            LibrarySort.NAME -> compareBy { it.title.lowercase() }
-                            LibrarySort.PAGES -> compareByDescending { it.pageCount }
-                            LibrarySort.RATING, LibrarySort.TAGS, LibrarySort.LANGUAGE -> compareByDescending { it.updatedAt }
-                            LibrarySort.ADDED -> compareByDescending { it.updatedAt }
-                        }), key = { it.gid }) { item ->
+                        items(filteredDownloads, key = { it.gid }) { item ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = item.gid in selected, onCheckedChange = { selected = selected.toggle(item.gid) })
                                 DownloadItem(
@@ -283,7 +297,7 @@ fun LibraryScreen(
                                     onPause = { viewModel.pauseDownload(item.gid) },
                                     onDelete = { viewModel.deleteDownload(item.gid) },
                                     onExportToCbz = { gid ->
-                                        viewModel.exportToCbz(gid)
+                                        viewModel.prepareCbzExport(gid)
                                     },
                                     modifier = Modifier.weight(1f))
                             }
@@ -309,6 +323,18 @@ private fun GalleryCollection(
     rows: List<GallerySummary>, emptyMessage: Int, selected: Set<Long>, gridMode: Boolean, columns: Int,
     onToggle: (Long) -> Unit, onOpen: (GallerySummary) -> Unit, onSearch: () -> Unit, onPopular: () -> Unit
 ) {
+    var pendingCbzGid by remember { mutableStateOf<Long?>(null) }
+    val cbzPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val gid = pendingCbzGid
+        pendingCbzGid = null
+        if (uri != null && gid != null) viewModel.exportCbzTo(gid, uri)
+    }
+    androidx.compose.runtime.LaunchedEffect(viewModel) {
+        viewModel.cbzExportRequests.collect { request ->
+            pendingCbzGid = request.gid
+            cbzPicker.launch(request.fileName)
+        }
+    }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val responsiveColumns = columns.coerceAtMost((screenWidth / 160).coerceIn(1, 4))

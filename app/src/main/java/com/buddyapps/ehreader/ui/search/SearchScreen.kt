@@ -83,7 +83,10 @@ fun SearchScreen(
     val query by viewModel.query.collectAsStateWithLifecycle()
 
     LaunchedEffect(initialQuery) {
-        viewModel.onQueryChange(initialQuery)
+        if (initialQuery.isNotBlank()) {
+            viewModel.onQueryChange(initialQuery)
+            viewModel.submit()
+        }
     }
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val translatedOnly by viewModel.translatedOnly.collectAsStateWithLifecycle()
@@ -102,7 +105,12 @@ fun SearchScreen(
     val loadMoreError by viewModel.loadMoreError.collectAsStateWithLifecycle()
     val loadMoreMessage = loadMoreError?.displayMessage()
 
+    val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(viewModel, context) {
+        viewModel.messages.collect { messageRes -> snackbarHostState.showSnackbar(context.getString(messageRes)) }
+    }
     LaunchedEffect(loadMoreMessage) {
         if (!loadMoreMessage.isNullOrBlank()) {
             snackbarHostState.showSnackbar(loadMoreMessage)
@@ -319,21 +327,8 @@ fun SearchScreen(
                             GalleryTile(
                                 summary = summary,
                                 onClick = { onOpenGallery(summary.gid, summary.token) },
-                                onToggleFavorite = {
-                                    viewModel.toggleFavorite(
-                                        gid = summary.gid,
-                                        token = summary.token,
-                                        title = summary.title,
-                                        coverUrl = summary.coverUrl,
-                                        category = summary.category.name,
-                                        rating = summary.rating,
-                                        pageCount = summary.pageCount,
-                                        postedAt = summary.postedAt,
-                                        language = summary.language,
-                                        fileSize = summary.fileSize,
-                                        sourceSite = summary.sourceSite.name
-                                    )
-                                },
+                                onToggleFavorite = { viewModel.toggleFavorite(summary) },
+                                isFavorite = summary.gid in favoriteIds,
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope
                             )

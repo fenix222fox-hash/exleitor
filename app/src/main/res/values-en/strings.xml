@@ -183,4 +183,14 @@
     <string name="download_progress_text">Downloading page %1$d of %2$d</string>
     <string name="download_complete_notif">Download complete</string>
     <string name="download_failed_notif">Download failed</string>
+    <string name="library_filter_all_categories">All categories</string>
+    <string name="library_filter_unread_only">Unread</string>
+    <string name="library_filter_unread_off">Off</string>
+    <string name="library_filter_unread_on">Unread only</string>
+    <string name="library_export_cbz">Export CBZ</string>
+    <string name="settings_disk_cache_title">Thumbnail disk cache</string>
+    <string name="settings_disk_cache_desc">Disk cache size for images: %1$d MB</string>
+    <string name="msg_cbz_exported">CBZ exported</string>
+    <string name="msg_cbz_incomplete">Incomplete download: download all pages before exporting the CBZ</string>
+    <string name="msg_cbz_failed">Could not export the CBZ</string>
 </resources>

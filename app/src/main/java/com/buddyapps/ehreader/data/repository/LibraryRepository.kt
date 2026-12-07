@@ -49,6 +49,9 @@ class LibraryRepository @Inject constructor(
     fun observeFavorites(): Flow<List<GallerySummary>> =
         dao.observeFavorites().map { list -> list.map { it.toSummary() } }
 
+    fun observeFavoriteIds(): Flow<Set<Long>> =
+        dao.observeFavorites().map { list -> list.map { it.gid }.toSet() }
+
     fun observeHistory(): Flow<List<Pair<GallerySummary, Int>>> =
         dao.observeHistory().map { list -> list.map { it.toSummary() to it.lastReadPage } }
 
@@ -69,6 +72,9 @@ class LibraryRepository @Inject constructor(
 
     suspend fun toggleFavorite(detail: GalleryDetail): Boolean =
         dao.toggleFavoriteAtomically(detail.toEntity(), System.currentTimeMillis())
+
+    suspend fun toggleFavorite(summary: GallerySummary): Boolean =
+        dao.toggleFavoriteAtomically(summary.toEntity(), System.currentTimeMillis())
 
     suspend fun saveProgress(detail: GalleryDetail, page: Int) {
         dao.saveProgressAtomically(detail.toEntity(), page, System.currentTimeMillis())
@@ -375,52 +381,63 @@ class LibraryRepository @Inject constructor(
             ?.forEach { it.delete() }
     }
 
-    /**
-     * Exporta uma galeria baixada como arquivo CBZ (ZIP com páginas + ComicInfo.xml).
-     * Retorna o arquivo CBZ gerado ou null se a galeria não tiver páginas baixadas.
-     */
-    suspend fun exportToCbz(gid: Long): File? = withContext(Dispatchers.IO) {
+    /** Nome sugerido + completude de um export CBZ, validado antes do picker. */
+    data class CbzExportInfo(val fileName: String, val pageCount: Int)
+
+    class CbzIncompleteException(val downloaded: Int, val expected: Int) :
+        IllegalStateException("Download incompleto: $downloaded de $expected páginas")
+
+    private suspend fun completeDownloadedPages(gid: Long): Pair<com.buddyapps.ehreader.data.local.GalleryEntity, List<DownloadedPageEntity>> {
         val pages = dao.getDownloadedPages(gid)
             .filter { isDownloadedPageAvailable(it.localPath) }
             .sortedBy { it.pageNumber }
-        if (pages.isEmpty()) return@withContext null
+        val gallery = dao.getGallery(gid)
+            ?: throw IllegalStateException("Galeria não encontrada na biblioteca")
+        val expected = dao.getDownload(gid)?.pageCount?.takeIf { it > 0 }
+            ?: gallery.pageCount
+        // Recusa export incompleto em vez de renumerar páginas faltantes
+        // como se o CBZ estivesse completo.
+        if (pages.isEmpty() || (expected > 0 && pages.map { it.pageNumber } != (1..expected).toList())) {
+            throw CbzIncompleteException(pages.size, expected)
+        }
+        return gallery to pages
+    }
 
-        val gallery = dao.getGallery(gid) ?: return@withContext null
+    suspend fun cbzExportInfo(gid: Long): CbzExportInfo = withContext(Dispatchers.IO) {
+        val (gallery, pages) = completeDownloadedPages(gid)
+        val safeTitle = gallery.title.replace("[^a-zA-Z0-9]".toRegex(), "_")
+            .trim('_').take(80).ifBlank { "gallery" }
+        CbzExportInfo("${safeTitle}_${gid}.cbz", pages.size)
+    }
+
+    /**
+     * Exporta uma galeria baixada como CBZ (ZIP com páginas + ComicInfo.xml)
+     * para o stream escolhido pelo usuário (CreateDocument), então o arquivo
+     * fica acessível fora do cache privado. Páginas em pasta personalizada
+     * (content://) são lidas via ContentResolver.
+     */
+    suspend fun exportToCbz(gid: Long, output: OutputStream) = withContext(Dispatchers.IO) {
+        val (gallery, pages) = completeDownloadedPages(gid)
         val download = dao.getDownload(gid)
-
-        val outputDir = File(context.cacheDir, "cbz_exports")
-        outputDir.mkdirs()
-        val cbzFile = File(outputDir, "${gallery.title.replace("[^a-zA-Z0-9]".toRegex(), "_")}_${gid}.cbz")
-
-        val zipOutput = ZipOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(cbzFile)))
-        try {
-            // Adiciona ComicInfo.xml
+        ZipOutputStream(java.io.BufferedOutputStream(output)).use { zipOutput ->
             val comicInfo = buildComicInfo(gallery, download)
-            val infoEntry = ZipEntry("ComicInfo.xml")
-            zipOutput.putNextEntry(infoEntry)
+            zipOutput.putNextEntry(ZipEntry("ComicInfo.xml"))
             zipOutput.write(comicInfo.toByteArray(Charsets.UTF_8))
             zipOutput.closeEntry()
-
-            // Adiciona páginas
-            for ((index, page) in pages.withIndex()) {
-                val pageNum = index + 1
-                val ext = File(page.localPath).extension.takeIf { it.isNotBlank() } ?: "jpg"
-                val entryName = String.format("%03d.%s", pageNum, ext)
-                val entry = ZipEntry(entryName)
-                zipOutput.putNextEntry(entry)
-                val input = BufferedInputStream(FileInputStream(File(page.localPath)))
-                try {
-                    input.copyTo(zipOutput, 8192)
-                } finally {
-                    input.close()
+            for (page in pages) {
+                val ext = page.localPath.substringAfterLast('.', "")
+                    .substringBefore('?').takeIf { it.isNotBlank() && it.length <= 5 } ?: "jpg"
+                zipOutput.putNextEntry(ZipEntry(String.format("%04d.%s", page.pageNumber, ext)))
+                val input = if (page.localPath.startsWith("content://")) {
+                    context.contentResolver.openInputStream(Uri.parse(page.localPath))
+                        ?: throw IllegalStateException("Página ${page.pageNumber} indisponível")
+                } else {
+                    FileInputStream(File(page.localPath))
                 }
+                BufferedInputStream(input).use { it.copyTo(zipOutput, 8192) }
                 zipOutput.closeEntry()
             }
-        } finally {
-            zipOutput.close()
         }
-
-        cbzFile
     }
 
     private fun buildComicInfo(gallery: com.buddyapps.ehreader.data.local.GalleryEntity, download: com.buddyapps.ehreader.data.local.DownloadEntity?): String {

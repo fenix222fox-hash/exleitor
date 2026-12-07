@@ -272,4 +272,7 @@
     <string name="reader_autoscroll_off">Rolagem automática: desligada</string>
     <string name="cd_close">Fechar</string>
     <string name="download_item_percent">%1$d%%</string>
+    <string name="msg_cbz_exported">CBZ exportado</string>
+    <string name="msg_cbz_incomplete">Download incompleto: baixe todas as páginas antes de exportar o CBZ</string>
+    <string name="msg_cbz_failed">Não foi possível exportar o CBZ</string>
 </resources>
