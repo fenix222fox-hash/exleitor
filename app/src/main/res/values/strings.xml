@@ -55,6 +55,7 @@
     <string name="msg_favorite_added">Adicionado aos favoritos</string>
     <string name="msg_favorite_removed">Removido dos favoritos</string>
     <string name="msg_download_queued">Download na fila</string>
+    <string name="msg_action_failed">Não foi possível concluir a ação. Tente novamente.</string>
     <string name="page_count_short">%1$d pág.</string>
 
     <!-- Leitor -->

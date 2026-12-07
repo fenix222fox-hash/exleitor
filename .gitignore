@@ -10,3 +10,6 @@ keystore.properties
 .DS_Store
 captures/
 .cxx/
+
+# Repomix (gerado localmente)
+repomix-output.xml
