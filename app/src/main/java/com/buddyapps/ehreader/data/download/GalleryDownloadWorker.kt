@@ -207,6 +207,7 @@ class GalleryDownloadWorker @AssistedInject constructor(
                 partial = null
             }
         }
+        throw IllegalStateException("unreachable")
     }
 
     private fun downloadImageAttempt(
