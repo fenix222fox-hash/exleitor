@@ -8,7 +8,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.collectAsState
 import com.buddyapps.ehreader.data.settings.SettingsRepository
 import javax.inject.Inject
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,7 +33,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val settings by settingsRepository.settings.collectAsState()
+            val settings by settingsRepository.settings.collectAsStateWithLifecycle()
 
             EhReaderTheme(
                 flavor = settings.themeFlavor,

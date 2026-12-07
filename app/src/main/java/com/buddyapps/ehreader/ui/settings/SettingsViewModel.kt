@@ -13,7 +13,6 @@ import android.net.Uri
 import kotlinx.coroutines.withContext
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.buddyapps.ehreader.R
@@ -28,7 +27,6 @@ import com.buddyapps.ehreader.domain.model.ImageQuality
 import com.buddyapps.ehreader.domain.model.GalleryListLayout
 import com.buddyapps.ehreader.domain.model.LoginStatus
 import com.buddyapps.ehreader.domain.model.ReadingMode
-import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.domain.model.ThemeFlavor
 import com.buddyapps.ehreader.domain.model.ThemeMode
@@ -57,12 +55,6 @@ class SettingsViewModel @Inject constructor(
     fun setCustomDownloadFolder(uri: String?) = updateSetting { settingsRepository.setCustomDownloadFolder(uri) }
     fun showFolderPermissionError() { _message.value = R.string.settings_folder_permission_error }
     fun showNotificationPermissionDenied() { _message.value = R.string.settings_notifications_permission_denied }
-
-    private val _username = MutableStateFlow(settingsRepository.getCredentials().username)
-    val username: StateFlow<String> = _username.asStateFlow()
-
-    private val _password = MutableStateFlow("")
-    val password: StateFlow<String> = _password.asStateFlow()
 
     private val _message = MutableStateFlow<Int?>(null)
     val message: StateFlow<Int?> = _message.asStateFlow()
@@ -136,54 +128,9 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun onUsernameChange(value: String) {
-        _username.value = value
-        _loginError.value = null
-        consumeMessage()
-    }
-
-    fun onPasswordChange(value: String) {
-        _password.value = value
-        _loginError.value = null
-        consumeMessage()
-    }
-
-    fun login() {
-        if (_username.value.isBlank() || _password.value.isBlank()) {
-            _message.value = R.string.settings_error_blank
-            return
-        }
-        _isLoggingIn.value = true
-        _loginError.value = null
-        viewModelScope.launch {
-            when (val result = authRepository.login(_username.value, _password.value)) {
-                is LoginResult.Success -> {
-                    _sessionExpiration.value = authRepository.authExpirationTime()
-                    _password.value = ""
-                    _message.value = R.string.settings_login_success
-                }
-
-                is LoginResult.Failure -> {
-                    _loginError.value = result.message
-                    _message.value = when (result.error) {
-                        SourceError.AuthRequired -> R.string.error_auth_required
-                        is SourceError.RateLimited -> R.string.error_rate_limited
-                        SourceError.Offline -> R.string.error_offline
-                        SourceError.Timeout -> R.string.error_timeout
-                        is SourceError.Blocked -> R.string.error_blocked
-                        is SourceError.ServiceUnavailable -> R.string.error_service_unavailable
-                        is SourceError.Unknown -> R.string.error_unknown
-                    }
-                }
-            }
-            _isLoggingIn.value = false
-        }
-    }
-
     fun logout() {
         authRepository.logout()
         diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.SUCCESS)
-        _password.value = ""
         _loginError.value = null
         _message.value = R.string.settings_logout_done
     }
