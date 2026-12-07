@@ -15,6 +15,7 @@ import com.buddyapps.ehreader.data.repository.LibraryRepository
 import com.buddyapps.ehreader.data.source.EHentaiSource
 import com.buddyapps.ehreader.domain.model.DownloadStatus
 import com.buddyapps.ehreader.domain.model.SourceException
+import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.domain.source.HentaiSource
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -44,6 +45,8 @@ class GalleryDownloadWorker @AssistedInject constructor(
         if (gid <= 0L || token.isBlank()) return Result.failure()
         val record = libraryDao.getDownload(gid) ?: return Result.success()
         val title = record.title.ifBlank { inputData.getString(KEY_TITLE).orEmpty() }
+        // O download continua no site onde foi criado, mesmo se a configuração mudar.
+        val recordSite = runCatching { SourceSite.valueOf(record.sourceSite) }.getOrDefault(SourceSite.E_HENTAI)
         try {
             setForeground(notificationHelper.createForegroundInfo(gid, title, record.downloadedPages, record.pageCount))
         } catch (error: Exception) {
@@ -55,7 +58,7 @@ class GalleryDownloadWorker @AssistedInject constructor(
         libraryDao.updateDownloadStatus(gid, DownloadStatus.DOWNLOADING.name, null, System.currentTimeMillis())
         var verifiedTotal = record.pageCount
         return try {
-            val detail = hentaiSource.gallery(gid, token)
+            val detail = hentaiSource.gallery(gid, token, recordSite)
             if (detail.pageCount > 0) verifiedTotal = detail.pageCount
             val existingPages = libraryDao.getDownloadedPages(gid)
                 .filter { libraryRepository.isDownloadedPageAvailable(it.localPath) }
@@ -70,7 +73,7 @@ class GalleryDownloadWorker @AssistedInject constructor(
                     handleCancellationOrPause(gid)
                     return Result.success()
                 }
-                val chunk = hentaiSource.pages(gid, token, chunkIndex)
+                val chunk = hentaiSource.pages(gid, token, chunkIndex, recordSite)
                 if (chunk.totalPages > 0) verifiedTotal = maxOf(verifiedTotal, chunk.totalPages)
                 if (chunk.pages.isEmpty()) {
                     reachedEnd = true
@@ -87,7 +90,7 @@ class GalleryDownloadWorker @AssistedInject constructor(
                     }
                     if (existingPages.containsKey(page.pageNumber)) continue
                     try {
-                        val resolved = hentaiSource.resolvePageImage(page, preferOriginal = false)
+                        val resolved = hentaiSource.resolvePageImage(page, preferOriginal = false, site = recordSite)
                         val imageUrl = resolved.resolvedImageUrl
                         if (imageUrl.isNullOrBlank()) {
                             failedPages++

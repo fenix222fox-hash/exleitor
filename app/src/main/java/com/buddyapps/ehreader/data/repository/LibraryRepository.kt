@@ -144,7 +144,8 @@ class LibraryRepository @Inject constructor(
         targets.size
     }
 
-    suspend fun deleteDownload(gid: Long) = withContext(Dispatchers.IO) {
+    /** Apaga arquivos e registros; retorna as falhas de arquivo em vez de lançar após apagar o banco. */
+    suspend fun deleteDownload(gid: Long): List<String> = withContext(Dispatchers.IO) {
         val failures = mutableListOf<String>()
         // Apaga arquivos de pasta personalizada (SAF), coletando falhas sem abortar.
         dao.getDownloadedPages(gid).filter { it.localPath.startsWith("content://") }.forEach { page ->
@@ -171,9 +172,7 @@ class LibraryRepository @Inject constructor(
         }
         // Remove também o diretório legado, usado pelas versões anteriores.
         File(File(context.filesDir, "downloads"), gid.toString()).deleteRecursively()
-        if (failures.isNotEmpty()) {
-            throw IllegalStateException(failures.joinToString("; "))
-        }
+        failures
     }
 
     /**

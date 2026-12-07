@@ -89,7 +89,9 @@ class LibraryViewModel @Inject constructor(
     fun deleteDownload(gid: Long) {
         viewModelScope.launch {
             try {
-                downloadManager.cancelAndDelete(gid)
+                if (downloadManager.cancelAndDelete(gid).isNotEmpty()) {
+                    _messages.tryEmit(R.string.msg_action_failed)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -104,7 +106,10 @@ class LibraryViewModel @Inject constructor(
                 when (tab) {
                     0 -> ids.forEach { library.removeFavorite(it) }
                     1 -> ids.forEach { library.removeFromHistory(it) }
-                    else -> ids.forEach { downloadManager.cancelAndDelete(it) }
+                    else -> {
+                        val failures = ids.flatMap { downloadManager.cancelAndDelete(it) }
+                        if (failures.isNotEmpty()) _messages.tryEmit(R.string.msg_action_failed)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

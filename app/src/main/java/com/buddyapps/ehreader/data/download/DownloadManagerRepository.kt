@@ -65,9 +65,9 @@ class DownloadManagerRepository @Inject constructor(
         awaitCancellation(GalleryDownloadWorker.uniqueWorkName(gid))
     }
 
-    suspend fun cancelAndDelete(gid: Long) {
+    suspend fun cancelAndDelete(gid: Long): List<String> {
         awaitCancellation(GalleryDownloadWorker.uniqueWorkName(gid))
-        libraryRepository.deleteDownload(gid)
+        return libraryRepository.deleteDownload(gid)
     }
 
     private suspend fun awaitCancellation(name: String) {
