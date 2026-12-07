@@ -323,18 +323,6 @@ private fun GalleryCollection(
     rows: List<GallerySummary>, emptyMessage: Int, selected: Set<Long>, gridMode: Boolean, columns: Int,
     onToggle: (Long) -> Unit, onOpen: (GallerySummary) -> Unit, onSearch: () -> Unit, onPopular: () -> Unit
 ) {
-    var pendingCbzGid by remember { mutableStateOf<Long?>(null) }
-    val cbzPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val gid = pendingCbzGid
-        pendingCbzGid = null
-        if (uri != null && gid != null) viewModel.exportCbzTo(gid, uri)
-    }
-    androidx.compose.runtime.LaunchedEffect(viewModel) {
-        viewModel.cbzExportRequests.collect { request ->
-            pendingCbzGid = request.gid
-            cbzPicker.launch(request.fileName)
-        }
-    }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val responsiveColumns = columns.coerceAtMost((screenWidth / 160).coerceIn(1, 4))
