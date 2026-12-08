@@ -15,6 +15,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -28,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -49,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.asPaddingValues
 import android.content.Intent
+import android.net.Uri
 import android.Manifest
 import android.os.Build
 import androidx.core.content.ContextCompat
@@ -143,20 +152,23 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                androidx.compose.foundation.layout.Row(
+                Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val categories = listOf(
-                        R.string.settings_login_title,
-                        R.string.settings_mode_title,
-                        R.string.settings_reading_title,
-                        R.string.settings_category_downloads
+                        Triple(0, R.string.settings_login_title, Icons.Filled.Person),
+                        Triple(4, R.string.settings_catalog_title, Icons.Filled.Category),
+                        Triple(1, R.string.settings_mode_title, Icons.Filled.Palette),
+                        Triple(2, R.string.settings_reading_title, Icons.AutoMirrored.Filled.MenuBook),
+                        Triple(3, R.string.settings_category_downloads, Icons.Filled.Storage),
+                        Triple(5, R.string.settings_about_title, Icons.Filled.Info)
                     )
-                    categories.forEachIndexed { index, label ->
+                    categories.forEach { (categoryIndex, label, icon) ->
                         FilterChip(
-                            selected = selectedCategory == index,
-                            onClick = { selectedCategory = index },
+                            selected = selectedCategory == categoryIndex,
+                            onClick = { selectedCategory = categoryIndex },
+                            leadingIcon = { Icon(imageVector = icon, contentDescription = null) },
                             label = { Text(stringResource(label), maxLines = 1) },
                             modifier = Modifier.heightIn(min = 48.dp)
                         )
@@ -253,106 +265,118 @@ fun SettingsScreen(
             }
             }
 
-            if (selectedCategory == 0) {
+            if (selectedCategory == 4) {
                 item {
-                SectionTitle(stringResource(R.string.settings_site_title))
-                SingleChoiceRow(
-                    values = SourceSite.entries,
-                    selected = settings.sourceSite,
-                    onSelect = viewModel::setSourceSite,
-                    label = { it.displayLabel() }
-                )
-                Text(
-                    text = stringResource(R.string.settings_site_warning),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-                SectionTitle(stringResource(R.string.settings_gallery_layout_title))
-                SingleChoiceRow(
-                    values = GalleryListLayout.entries,
-                    selected = settings.galleryListLayout,
-                    onSelect = viewModel::setGalleryListLayout,
-                    label = { it.displayLabel() }
-                )
-                Text(stringResource(R.string.settings_gallery_layout_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionTitle(stringResource(R.string.settings_site_title))
+                            SingleChoiceRow(
+                                values = SourceSite.entries,
+                                selected = settings.sourceSite,
+                                onSelect = viewModel::setSourceSite,
+                                label = { it.displayLabel() }
+                            )
+                            Text(stringResource(R.string.settings_site_warning), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            SectionTitle(stringResource(R.string.settings_gallery_layout_title))
+                            SingleChoiceRow(
+                                values = GalleryListLayout.entries,
+                                selected = settings.galleryListLayout,
+                                onSelect = viewModel::setGalleryListLayout,
+                                label = { it.displayLabel() }
+                            )
+                            Text(stringResource(R.string.settings_gallery_layout_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
 
             if (selectedCategory == 1) {
                 item {
-                SectionTitle(stringResource(R.string.settings_mode_title))
-                SingleChoiceRow(
-                    values = ThemeMode.entries,
-                    selected = settings.themeMode,
-                    onSelect = viewModel::setThemeMode,
-                    label = { it.displayLabel() }
-                )
-                SectionTitle(stringResource(R.string.settings_site_title))
-                SingleChoiceRow(
-                    values = SourceSite.entries,
-                    selected = settings.sourceSite,
-                    onSelect = viewModel::setSourceSite,
-                    label = { it.displayLabel() }
-                )
-                Text(
-                    text = stringResource(R.string.settings_site_warning),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-                SectionTitle(stringResource(R.string.settings_gallery_layout_title))
-                SingleChoiceRow(
-                    values = GalleryListLayout.entries,
-                    selected = settings.galleryListLayout,
-                    onSelect = viewModel::setGalleryListLayout,
-                    label = { it.displayLabel() }
-                )
-                Text(stringResource(R.string.settings_gallery_layout_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionTitle(stringResource(R.string.settings_mode_title))
+                            SingleChoiceRow(
+                                values = ThemeMode.entries,
+                                selected = settings.themeMode,
+                                onSelect = viewModel::setThemeMode,
+                                label = { it.displayLabel() }
+                            )
+                            SectionTitle(stringResource(R.string.settings_theme_title))
+                            SingleChoiceRow(
+                                values = ThemeFlavor.entries,
+                                selected = settings.themeFlavor,
+                                onSelect = viewModel::setThemeFlavor,
+                                label = { it.displayLabel() }
+                            )
+                            SectionTitle(stringResource(R.string.settings_interface_language_title))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("system" to R.string.settings_interface_system, "pt-BR" to R.string.language_portuguese, "en" to R.string.settings_interface_english).forEach { (code, label) ->
+                                    FilterChip(
+                                        selected = settings.interfaceLanguage == code,
+                                        onClick = { viewModel.setInterfaceLanguage(code); (context as? Activity)?.recreate() },
+                                        label = { Text(stringResource(label)) },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (selectedCategory == 2) {
                 item {
-                SectionTitle(stringResource(R.string.settings_theme_title))
-                SingleChoiceRow(
-                    values = ThemeFlavor.entries,
-                    selected = settings.themeFlavor,
-                    onSelect = viewModel::setThemeFlavor,
-                    label = { it.displayLabel() }
-                )
-                SectionTitle(stringResource(R.string.settings_quality_title))
-                SingleChoiceRow(
-                    values = ImageQuality.entries,
-                    selected = settings.imageQuality,
-                    onSelect = viewModel::setImageQuality,
-                    label = { it.displayLabel() }
-                )
-                SectionTitle(stringResource(R.string.settings_reading_title))
-                SingleChoiceRow(values = ReadingMode.entries, selected = settings.readingMode, onSelect = viewModel::setReadingMode, label = { it.displayLabel() })
-                SettingSwitch(R.string.settings_gallery_previews, settings.showGalleryPagePreviews, viewModel::setShowGalleryPagePreviews)
-                Text(
-                    text = if (settings.readerBrightness == -1f) stringResource(R.string.settings_brightness_system)
-                    else stringResource(R.string.settings_brightness_value, (settings.readerBrightness * 100).toInt()),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Slider(value = settings.readerBrightness, onValueChange = viewModel::setReaderBrightness, valueRange = -1f..1f)
-                Text(stringResource(R.string.settings_saturation, settings.imageSaturation), style = MaterialTheme.typography.bodyMedium)
-                Slider(value = settings.imageSaturation, onValueChange = viewModel::setImageSaturation, valueRange = 0f..2f)
-                Text(stringResource(R.string.settings_contrast, settings.imageContrast), style = MaterialTheme.typography.bodyMedium)
-                Slider(value = settings.imageContrast, onValueChange = viewModel::setImageContrast, valueRange = 0.5f..1.5f)
-                Text(stringResource(R.string.settings_autoscroll, settings.autoScrollSeconds), style = MaterialTheme.typography.bodyMedium)
-                Slider(value = settings.autoScrollSeconds.toFloat(), onValueChange = { viewModel.setAutoScrollSeconds(it.toInt()) }, valueRange = 0f..60f, steps = 11)
-                SettingSwitch(R.string.settings_rotation_lock, settings.lockRotation, viewModel::setRotationLock)
-                SectionTitle(stringResource(R.string.settings_disk_cache_title))
-                Text(stringResource(R.string.settings_disk_cache_desc, settings.diskCacheSizeMb), style = MaterialTheme.typography.bodyMedium)
-                Slider(
-                    value = settings.diskCacheSizeMb.toFloat(),
-                    onValueChange = { viewModel.setDiskCacheSizeMb(it.toInt()) },
-                    valueRange = 64f..2048f,
-                    steps = 31
-                )
-            }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SectionTitle(stringResource(R.string.settings_quality_title))
+                            SingleChoiceRow(
+                                values = ImageQuality.entries,
+                                selected = settings.imageQuality,
+                                onSelect = viewModel::setImageQuality,
+                                label = { it.displayLabel() }
+                            )
+                            SectionTitle(stringResource(R.string.settings_reading_title))
+                            SingleChoiceRow(values = ReadingMode.entries, selected = settings.readingMode, onSelect = viewModel::setReadingMode, label = { it.displayLabel() })
+                            SettingSwitch(R.string.settings_gallery_previews, settings.showGalleryPagePreviews, viewModel::setShowGalleryPagePreviews)
+                            Text(
+                                text = if (settings.readerBrightness == -1f) stringResource(R.string.settings_brightness_system)
+                                else stringResource(R.string.settings_brightness_value, (settings.readerBrightness * 100).toInt()),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Slider(value = settings.readerBrightness, onValueChange = viewModel::setReaderBrightness, valueRange = -1f..1f)
+                            Text(stringResource(R.string.settings_saturation, settings.imageSaturation), style = MaterialTheme.typography.bodyMedium)
+                            Slider(value = settings.imageSaturation, onValueChange = viewModel::setImageSaturation, valueRange = 0f..2f)
+                            Text(stringResource(R.string.settings_contrast, settings.imageContrast), style = MaterialTheme.typography.bodyMedium)
+                            Slider(value = settings.imageContrast, onValueChange = viewModel::setImageContrast, valueRange = 0.5f..1.5f)
+                            Text(stringResource(R.string.settings_autoscroll, settings.autoScrollSeconds), style = MaterialTheme.typography.bodyMedium)
+                            Slider(value = settings.autoScrollSeconds.toFloat(), onValueChange = { viewModel.setAutoScrollSeconds(it.toInt()) }, valueRange = 0f..60f, steps = 11)
+                            SettingSwitch(R.string.settings_rotation_lock, settings.lockRotation, viewModel::setRotationLock)
+                            SectionTitle(stringResource(R.string.settings_disk_cache_title))
+                            Text(stringResource(R.string.settings_disk_cache_desc, settings.diskCacheSizeMb), style = MaterialTheme.typography.bodyMedium)
+                            Slider(
+                                value = settings.diskCacheSizeMb.toFloat(),
+                                onValueChange = { viewModel.setDiskCacheSizeMb(it.toInt()) },
+                                valueRange = 64f..2048f,
+                                steps = 31
+                            )
+                        }
+                    }
+                }
             }
 
             if (selectedCategory == 3) {
@@ -515,19 +539,32 @@ fun SettingsScreen(
                 }
             }
 
-            if (selectedCategory == 1) {
+            if (selectedCategory == 5) {
                 item {
-                SectionTitle(stringResource(R.string.settings_interface_language_title))
-                androidx.compose.foundation.layout.Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf("system" to R.string.settings_interface_system, "pt-BR" to R.string.language_portuguese, "en" to R.string.settings_interface_english).forEach { (code, label) ->
-                        FilterChip(selected = settings.interfaceLanguage == code, onClick = { viewModel.setInterfaceLanguage(code); (context as? Activity)?.recreate() }, label = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+                            Text(stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.settings_about_description), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            AboutLinkCard(
+                                title = stringResource(R.string.settings_about_project),
+                                url = PROJECT_GITHUB_URL,
+                                onClick = { openExternalLink(context, PROJECT_GITHUB_URL) }
+                            )
+                            AboutLinkCard(
+                                title = stringResource(R.string.settings_about_profile),
+                                url = PROFILE_GITHUB_URL,
+                                onClick = { openExternalLink(context, PROFILE_GITHUB_URL) }
+                            )
+                        }
                     }
                 }
             }
-            }
+
 
         }
     }
@@ -558,6 +595,34 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+private const val PROJECT_GITHUB_URL = "https://github.com/fenix222fox-hash/exleitor"
+private const val PROFILE_GITHUB_URL = "https://github.com/fenix222fox-hash"
+
+private fun openExternalLink(context: android.content.Context, url: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+}
+
+@Composable
+private fun AboutLinkCard(title: String, url: String, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+            Icon(Icons.Filled.OpenInBrowser, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

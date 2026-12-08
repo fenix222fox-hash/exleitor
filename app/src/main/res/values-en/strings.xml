@@ -8,6 +8,12 @@
     <string name="end_of_list">End of list</string>
     <string name="load_more">Load more</string><string name="empty_results">No galleries found. Try another term or remove filters.</string>
     <string name="settings_category_downloads">Downloads &amp; data</string>
+    <string name="settings_catalog_title">Catalog</string>
+    <string name="settings_about_title">About</string>
+    <string name="settings_about_version">Version %1$s</string>
+    <string name="settings_about_description">ExLeitor for browsing, organizing, and reading galleries.</string>
+    <string name="settings_about_project">GitHub project</string>
+    <string name="settings_about_profile">Developer profile</string>
     <string name="settings_title">Settings</string><string name="settings_login_title">Account and login</string>
     <string name="settings_login">Sign in on the site</string><string name="settings_logout">Sign out</string>
     <string name="settings_login_state_yes">Session active</string><string name="settings_login_state_no">No active session</string>
@@ -115,6 +121,7 @@
     <string name="category_misc">Miscellaneous</string>
     <string name="detail_title">Gallery details</string>
     <string name="detail_pages">%1$d pages</string>
+    <string name="detail_page_count_label">Pages</string>
     <string name="detail_uploader">Uploaded by</string>
     <string name="detail_rating">Rating</string>
     <string name="detail_rating_value">%1$.2f (%2$d ratings)</string>
@@ -193,4 +200,5 @@
     <string name="msg_cbz_exported">CBZ exported</string>
     <string name="msg_cbz_incomplete">Incomplete download: download all pages before exporting the CBZ</string>
     <string name="msg_cbz_failed">Could not export the CBZ</string>
+    <string name="cd_continue_reading">Continue reading</string>
 </resources>

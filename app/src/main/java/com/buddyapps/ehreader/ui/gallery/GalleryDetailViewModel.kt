@@ -91,6 +91,13 @@ class GalleryDetailViewModel @Inject constructor(
         _searchTag.tryEmit(tag)
     }
 
+    fun continueReading(onPageReady: (Int) -> Unit) {
+        viewModelScope.launch {
+            val page = runCatching { library.getLastReadPage(currentGid) }.getOrDefault(1)
+            onPageReady(page.coerceAtLeast(1))
+        }
+    }
+
     val isFavorite: StateFlow<Boolean> = library.observeIsFavorite(currentGid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 

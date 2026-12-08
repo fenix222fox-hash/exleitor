@@ -1,6 +1,8 @@
 package com.buddyapps.ehreader.ui.gallery
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -22,8 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.BottomAppBar
@@ -180,8 +181,14 @@ fun GalleryDetailScreen(
                 DetailContent(
                     detail = detail,
                     isFavorite = isFavorite,
-                    onOpen = {
-                        onOpenReader(detail.gid, detail.token, detail.title, 1, detail.pageCount, detail.sourceSite)
+                    onContinueReading = {
+                        viewModel.continueReading { page ->
+                            onOpenReader(detail.gid, detail.token, detail.title, page.coerceIn(1, detail.pageCount.coerceAtLeast(1)), detail.pageCount, detail.sourceSite)
+                        }
+                    },
+                    onOpenBrowser = {
+                        val url = Uri.parse("https://${detail.sourceSite.host}/g/${detail.gid}/${detail.token}/")
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url)) }
                     },
                     onDownload = viewModel::download,
                     onFavorite = viewModel::toggleFavorite,
@@ -201,7 +208,8 @@ fun GalleryDetailScreen(
 private fun DetailContent(
     detail: GalleryDetail,
     isFavorite: Boolean,
-    onOpen: () -> Unit,
+    onContinueReading: () -> Unit,
+    onOpenBrowser: () -> Unit,
     onDownload: () -> Unit,
     onFavorite: () -> Unit,
     onSearchByTag: (String) -> Unit,
@@ -287,21 +295,14 @@ private fun DetailContent(
                     tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = {}) {
+            IconButton(onClick = onContinueReading) {
                 Icon(
-                    imageVector = Icons.Filled.History,
-                    contentDescription = stringResource(R.string.cd_history),
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(R.string.cd_continue_reading),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = {}) {
-                Icon(
-                    imageVector = Icons.Filled.Notifications,
-                    contentDescription = stringResource(R.string.cd_monitor),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = {}) {
+            IconButton(onClick = onOpenBrowser) {
                 Icon(
                     imageVector = Icons.Filled.OpenInBrowser,
                     contentDescription = stringResource(R.string.cd_open_browser),
@@ -342,7 +343,7 @@ private fun DetailContent(
                 item { DetailMetaItem(R.string.detail_posted, relativeDate(detail.postedAt)) }
                 item { DetailMetaItem(R.string.detail_favorites_count, detail.favoriteCount.toString()) }
                 item { DetailMetaItem(R.string.detail_file_size, detail.fileSize) }
-                item { DetailMetaItem(R.string.detail_pages, detail.pageCount.toString()) }
+                item { DetailMetaItem(R.string.detail_page_count_label, detail.pageCount.toString()) }
             }
         }
 

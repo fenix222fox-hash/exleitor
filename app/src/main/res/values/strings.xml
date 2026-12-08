@@ -40,6 +40,7 @@
     <!-- Detalhe da galeria -->
     <string name="detail_title">Detalhes da galeria</string>
     <string name="detail_pages">%1$d páginas</string>
+    <string name="detail_page_count_label">Páginas</string>
     <string name="detail_uploader">Publicado por</string>
     <string name="detail_rating">Avaliação</string>
     <string name="detail_rating_value">%1$.2f (%2$d avaliações)</string>
@@ -112,6 +113,12 @@
 
     <!-- Ajustes -->
     <string name="settings_category_downloads">Downloads e dados</string>
+    <string name="settings_catalog_title">Catálogo</string>
+    <string name="settings_about_title">Sobre</string>
+    <string name="settings_about_version">Versão %1$s</string>
+    <string name="settings_about_description">ExLeitor para navegar, organizar e ler galerias.</string>
+    <string name="settings_about_project">Projeto no GitHub</string>
+    <string name="settings_about_profile">Perfil do desenvolvedor</string>
     <string name="settings_title">Ajustes</string>
     <string name="settings_login_title">Conta e login</string>
     <string name="settings_username">Usuário</string>
@@ -237,6 +244,7 @@
     <string name="cd_pause_download">Pausar download</string>
     <string name="cd_delete_download">Excluir download</string>
     <string name="cd_history">Histórico</string>
+    <string name="cd_continue_reading">Continuar leitura</string>
     <string name="cd_monitor">Monitorar</string>
     <string name="cd_open_browser">Abrir no navegador</string>
 
