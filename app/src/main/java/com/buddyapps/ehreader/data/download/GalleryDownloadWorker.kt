@@ -200,12 +200,18 @@ class GalleryDownloadWorker @AssistedInject constructor(
         pageNumber: Int
     ): String = withContext(Dispatchers.IO) {
         var partial = libraryRepository.findPartialDownload(gid, pageNumber)
+        var retriedWithoutRange = false
         while (true) {
             try {
                 return@withContext downloadImageAttempt(url, referer, gid, pageNumber, partial)
             } catch (retry: RetryWithoutRangeException) {
                 // 416, Content-Range inválido ou formato mudou: descarta o
-                // parcial e tenta de novo do zero, uma única vez.
+                // parcial e tenta de novo do zero, no máximo uma vez, para não
+                // loopar indefinidamente em respostas 206 incompatíveis.
+                if (retriedWithoutRange) {
+                    throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Não foi possível baixar a página $pageNumber: resposta 206 incompatível repetida"))
+                }
+                retriedWithoutRange = true
                 partial?.let { libraryRepository.discardPartialDownload(it) }
                 partial = null
             }
@@ -254,8 +260,18 @@ class GalleryDownloadWorker @AssistedInject constructor(
             val startLength = if (append) existingLength else 0L
 
             val body = response.body ?: throw IOException("Corpo vazio ao baixar página $pageNumber")
+
+            // Um 206 com Content-Range que declara um total maior que os bytes
+            // recebidos + offset indica conteúdo incompleto: não finaliza o
+            // output como se a página estivesse completa; recomeça do offset
+            // correto (limitado a uma retomada sem Range em downloadImageToStorage).
+            val contentRangeTotal = parseContentRangeTotal(response.header("Content-Range"))
+            if (response.code == 206 && partial != null && contentRangeTotal != null &&
+                startLength + body.contentLength() < contentRangeTotal) {
+                throw RetryWithoutRangeException()
+            }
             if (body.contentLength() > 0 && startLength + body.contentLength() > MAX_IMAGE_BYTES) {
-                throw IOException("Imagem excede o limite de tamanho")
+                throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Imagem excede o limite de tamanho"))
             }
             val contentType = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
             if (contentType.startsWith("text/")) throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("O servidor retornou uma página de erro em vez de uma imagem"))
@@ -304,7 +320,7 @@ class GalleryDownloadWorker @AssistedInject constructor(
                         total += count
                         if (total > MAX_IMAGE_BYTES) {
                             discardOnError = true
-                            throw IOException("Imagem excede o limite de tamanho")
+                            throw SourceException(com.buddyapps.ehreader.domain.model.SourceError.Unknown("Imagem excede o limite de tamanho"))
                         }
                         target.write(buffer, 0, count)
                     }
@@ -339,6 +355,13 @@ class GalleryDownloadWorker @AssistedInject constructor(
             val value = header?.trim()?.lowercase() ?: return null
             if (!value.startsWith("bytes ")) return null
             return value.removePrefix("bytes ").substringBefore('-').trim().toLongOrNull()
+        }
+
+        /** Extrai o total declarado de um header Content-Range ("bytes 123-456/789"). */
+        internal fun parseContentRangeTotal(header: String?): Long? {
+            val value = header?.trim()?.lowercase() ?: return null
+            if (!value.startsWith("bytes ")) return null
+            return value.substringAfter('/').trim().toLongOrNull()
         }
     }
 }

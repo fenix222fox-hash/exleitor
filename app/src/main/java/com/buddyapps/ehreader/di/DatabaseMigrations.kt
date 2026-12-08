@@ -36,6 +36,18 @@ internal object DatabaseMigrations {
     val addDownloadSourceSite = object : Migration(4, 5) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE downloads ADD COLUMN sourceSite TEXT NOT NULL DEFAULT 'E_HENTAI'")
+            // Backfill da origem registrada na galeria, quando disponível, para
+            // não atribuir E_HENTAI a downloads de EX_HENTAI já existentes.
+            db.execSQL(
+                """
+                UPDATE downloads SET sourceSite = (
+                    SELECT g.sourceSite FROM galleries g WHERE g.gid = downloads.gid
+                )
+                WHERE EXISTS (
+                    SELECT 1 FROM galleries g WHERE g.gid = downloads.gid AND g.sourceSite IS NOT NULL
+                )
+                """.trimIndent()
+            )
         }
     }
 }

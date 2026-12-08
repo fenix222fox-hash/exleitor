@@ -89,6 +89,11 @@ class SearchViewModel @Inject constructor(
 
     private var cursor: String? = null
 
+    // Filtro aplicado na última carga com paginação (cursor não nulo). Ao
+    // carregar mais (refresh=false) usa este snapshot para não misturar um
+    // filtro editado com o cursor de uma consulta anterior.
+    private var appliedFilter: SearchFilter? = null
+
     private companion object { const val MAX_DATE_FILTER_PAGES = 10 }
     private var loadJob: Job? = null
     private var loadGeneration: Long = 0L
@@ -219,7 +224,11 @@ class SearchViewModel @Inject constructor(
             }
 
             try {
-                val filter = currentFilter()
+                val filter = if (refresh) {
+                    currentFilter().also { appliedFilter = it }
+                } else {
+                    appliedFilter ?: currentFilter()
+                }
                 var result = source.search(filter, cursor)
                 var filtered = filterByPublishedPeriod(result.items, filter)
                 var pagesScanned = 1

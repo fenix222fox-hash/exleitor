@@ -106,6 +106,12 @@ class ReaderViewModel @Inject constructor(
 
     fun retry() {
         rateLimit.cancel()
+        if (offlineOnly && loadedPages.isEmpty()) {
+            // Modo apenas-offline sem arquivos locais: não há trabalho remoto a
+            // iniciar (hasMore é false). Publicar Loading sem iniciar nada
+            // deixaria a tela presa em carregamento infinito.
+            return
+        }
         val chunkIndex = failedChunkIndex
             ?: ((_uiState.value.currentPage - 1).coerceAtLeast(0) / EHentaiSource.PAGE_CHUNK_SIZE)
         _uiState.value = _uiState.value.copy(
