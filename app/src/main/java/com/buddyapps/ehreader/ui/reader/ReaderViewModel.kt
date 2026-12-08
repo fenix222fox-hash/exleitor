@@ -49,8 +49,8 @@ class ReaderViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
-    private val gid: Long = checkNotNull(savedStateHandle.get<Long>("gid"))
-    private val token: String = checkNotNull(savedStateHandle.get<String>("token"))
+    private val gid: Long = savedStateHandle.get<Long>("gid") ?: -1L
+    private val token: String = savedStateHandle.get<String>("token") ?: ""
     private val startPage: Int = savedStateHandle.get<Int>("startPage") ?: 1
     val galleryTitle: String = savedStateHandle.get<String>("title").orEmpty()
     private val knownPageCount: Int = savedStateHandle.get<Int>("pageCount") ?: 0

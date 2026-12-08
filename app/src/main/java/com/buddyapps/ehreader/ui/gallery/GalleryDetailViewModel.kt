@@ -103,9 +103,9 @@ class GalleryDetailViewModel @Inject constructor(
     )
 
     init {
-        // Carrega automaticamente com os parâmetros da rota (gid/token/sourceSite)
-        // salvos no SavedStateHandle pela navegação.
-        load()
+        // Não carrega automaticamente: a tela chama loadGallery() com os
+        // parâmetros da rota (gid/token/sourceSite) após a composição.
+        // Evita chamada de API com gid/token inválidos antes da navegação.
     }
 
     fun loadGallery(gid: Long, token: String, site: SourceSite) {
