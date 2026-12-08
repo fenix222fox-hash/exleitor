@@ -1,5 +1,7 @@
 package com.buddyapps.ehreader.domain.model
 
+import kotlinx.serialization.Serializable
+
 enum class EhCategory(
     val apiName: String,
     val bitMask: Int,
@@ -34,6 +36,7 @@ enum class EhCategory(
     }
 }
 
+@Serializable
 enum class SourceSite(val baseUrl: String, val host: String) {
     E_HENTAI("https://e-hentai.org", "e-hentai.org"),
     EX_HENTAI("https://exhentai.org", "exhentai.org")

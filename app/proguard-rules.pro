@@ -14,3 +14,6 @@
 -keepclassmembers class **$$serializer {
     *;
 }
+
+# Navigation Compose resolves serialized route argument names with Class.forName.
+-keep class com.buddyapps.ehreader.domain.model.SourceSite { *; }
