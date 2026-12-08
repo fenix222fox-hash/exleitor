@@ -48,6 +48,7 @@
     <string name="detail_posted">Publicado em</string>
     <string name="detail_language">Idioma</string>
     <string name="detail_file_size">Tamanho do arquivo</string>
+    <string name="detail_file_size_short">Tamanho</string>
     <string name="detail_tags">Tags</string>
     <string name="detail_open">Abrir</string>
     <string name="detail_download">Baixar</string>

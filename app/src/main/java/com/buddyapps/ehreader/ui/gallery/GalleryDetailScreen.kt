@@ -162,7 +162,17 @@ fun GalleryDetailScreen(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                     ) {
                         Icon(Icons.Filled.DownloadForOffline, contentDescription = null)
-                        Text(stringResource(R.string.detail_download), modifier = Modifier.padding(start = 4.dp))
+                        Text(
+                            text = when (downloaded?.status) {
+                                DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> stringResource(R.string.detail_downloading, downloaded?.downloadedPages ?: 0, downloaded?.pageCount ?: 0)
+                                DownloadStatus.COMPLETED -> stringResource(R.string.detail_downloaded_size, downloadBytes / (1024f * 1024f))
+                                DownloadStatus.PAUSED -> stringResource(R.string.detail_download_paused)
+                                else -> stringResource(R.string.detail_download)
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
                     }
                 }
             }
@@ -311,7 +321,7 @@ private fun DetailContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DetailStat(R.string.detail_page_count_label, detail.pageCount.toString(), Modifier.weight(1f))
-                    DetailStat(R.string.detail_file_size, detail.fileSize.ifBlank { "—" }, Modifier.weight(1.1f))
+                    DetailStat(R.string.detail_file_size_short, detail.fileSize.ifBlank { "—" }, Modifier.weight(1.1f))
                     DetailStat(R.string.detail_language, detail.language.ifBlank { "—" }, Modifier.weight(1f))
                     DetailStat(R.string.detail_rating, stringResource(R.string.detail_rating_compact, detail.rating), Modifier.weight(0.9f))
                 }
@@ -322,7 +332,6 @@ private fun DetailContent(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 AssistChip(onClick = {}, enabled = false, label = { Text(detail.category.displayLabel()) })
                 if (detail.language.isNotBlank()) AssistChip(onClick = {}, enabled = false, label = { Text(detail.language) })
-                if (detail.subtitle.isNotBlank()) AssistChip(onClick = {}, enabled = false, label = { Text(detail.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) })
             }
         }
 

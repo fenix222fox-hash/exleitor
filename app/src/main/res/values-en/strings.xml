@@ -129,6 +129,7 @@
     <string name="detail_posted">Posted on</string>
     <string name="detail_language">Language</string>
     <string name="detail_file_size">File size</string>
+    <string name="detail_file_size_short">Size</string>
     <string name="detail_tags">Tags</string>
     <string name="detail_open">Open</string>
     <string name="detail_download">Download</string>
