@@ -176,7 +176,6 @@ class ReaderViewModel @Inject constructor(
     }
 
     private fun requestPagesAroundCurrent(page: Int) {
-        if (!hasMore) return
         val current = page.coerceAtLeast(1).let { requested ->
             val total = _uiState.value.totalPages
             if (total > 0) requested.coerceAtMost(total) else requested
@@ -206,7 +205,9 @@ class ReaderViewModel @Inject constructor(
     }
 
     private fun ensureChunk(chunkIndex: Int) {
-        if (chunkIndex < 0 || chunkIndex in loadedChunks || !hasMore) return
+        val withinKnownTotal = _uiState.value.totalPages > 0 &&
+            chunkIndex * EHentaiSource.PAGE_CHUNK_SIZE < _uiState.value.totalPages
+        if (chunkIndex < 0 || chunkIndex in loadedChunks || (!hasMore && !withinKnownTotal)) return
         if (_uiState.value.totalPages > 0 &&
             chunkIndex * EHentaiSource.PAGE_CHUNK_SIZE >= _uiState.value.totalPages
         ) {
@@ -222,7 +223,9 @@ class ReaderViewModel @Inject constructor(
     }
 
     private fun loadChunk(chunkIndex: Int) {
-        if (chunkIndex < 0 || chunkIndex in loadedChunks || !hasMore) return
+        val withinKnownTotal = _uiState.value.totalPages > 0 &&
+            chunkIndex * EHentaiSource.PAGE_CHUNK_SIZE < _uiState.value.totalPages
+        if (chunkIndex < 0 || chunkIndex in loadedChunks || (!hasMore && !withinKnownTotal)) return
         if (chunkJob?.isActive == true) {
             pendingChunkIndex = chunkIndex
             return
@@ -285,7 +288,11 @@ class ReaderViewModel @Inject constructor(
                 chunkJob = null
                 val pending = pendingChunkIndex
                 pendingChunkIndex = null
-                if (pending != null && pending !in loadedChunks && hasMore) loadChunk(pending)
+                val pendingWithinKnownTotal = pending != null && _uiState.value.totalPages > 0 &&
+                    pending * EHentaiSource.PAGE_CHUNK_SIZE < _uiState.value.totalPages
+                if (pending != null && pending !in loadedChunks && (hasMore || pendingWithinKnownTotal)) {
+                    loadChunk(pending)
+                }
             }
         }
     }

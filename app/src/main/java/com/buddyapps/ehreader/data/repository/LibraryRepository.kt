@@ -161,15 +161,9 @@ class LibraryRepository @Inject constructor(
         }
         // Remove os registros do Room mesmo se houver falhas de arquivo, para não deixar órfãos no banco.
         dao.deleteDownloadRecordsAtomically(gid)
-        // Pasta personalizada (SAF) do usuário.
-        settingsRepository.customDownloadFolder.value?.let { raw ->
-            runCatching {
-                val galleryDir = DocumentFile.fromTreeUri(context, Uri.parse(raw))?.findFile(gid.toString())
-                if (galleryDir?.exists() == true && !galleryDir.delete()) {
-                    failures.add("Não foi possível remover a pasta personalizada da galeria $gid")
-                }
-            }
-        }
+        // Não inferir propriedade a partir da pasta SAF atualmente selecionada.
+        // Downloads podem ter sido feitos em outra árvore ou no armazenamento interno;
+        // apagar uma pasta pelo nome do gid poderia destruir arquivos do usuário.
         // Remove também o diretório legado, usado pelas versões anteriores.
         File(File(context.filesDir, "downloads"), gid.toString()).deleteRecursively()
         failures

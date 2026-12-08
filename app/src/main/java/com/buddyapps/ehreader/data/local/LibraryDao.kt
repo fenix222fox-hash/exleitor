@@ -23,7 +23,7 @@ interface LibraryDao {
     @Query("SELECT * FROM galleries WHERE gid = :gid LIMIT 1")
     suspend fun getGallery(gid: Long): GalleryEntity?
 
-    @Query("SELECT * FROM galleries LIMIT 5000")
+    @Query("SELECT * FROM galleries ORDER BY gid ASC")
     suspend fun getAllGalleries(): List<GalleryEntity>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -65,7 +65,7 @@ interface LibraryDao {
     @Query("UPDATE galleries SET lastReadAt = 0 WHERE gid = :gid")
     suspend fun clearReadingHistory(gid: Long)
 
-    @Query("DELETE FROM galleries WHERE gid = :gid AND isFavorite = 0 AND lastReadAt = 0")
+    @Query("DELETE FROM galleries WHERE gid = :gid AND isFavorite = 0 AND lastReadAt = 0 AND NOT EXISTS (SELECT 1 FROM downloads WHERE downloads.gid = galleries.gid)")
     suspend fun deleteGalleryIfUnreferenced(gid: Long)
 
     @Query("SELECT * FROM downloads ORDER BY updatedAt DESC")
@@ -125,7 +125,7 @@ interface LibraryDao {
     @Query("SELECT * FROM downloaded_pages WHERE gid = :gid AND pageNumber = :pageNumber LIMIT 1")
     suspend fun getDownloadedPage(gid: Long, pageNumber: Int): DownloadedPageEntity?
 
-    @Query("SELECT * FROM downloaded_pages LIMIT 10000")
+    @Query("SELECT * FROM downloaded_pages ORDER BY gid ASC, pageNumber ASC")
     suspend fun getAllDownloadedPages(): List<DownloadedPageEntity>
 
     @Query("UPDATE downloaded_pages SET localPath = :localPath WHERE gid = :gid AND pageNumber = :pageNumber")

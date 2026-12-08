@@ -130,13 +130,10 @@ fun ReaderScreen(
             return@LaunchedEffect
         }
         val targetPage = ui.currentPage.coerceAtMost(ui.totalPages.takeIf { it > 0 } ?: ui.currentPage)
-        val targetIndex = ui.pages.indexOfFirst { it.pageNumber == targetPage }
-        if (targetIndex >= 0) {
-            listState.scrollToItem(targetIndex)
-            didRestoreScroll = true
-        } else {
-            viewModel.ensurePageAvailable(targetPage)
-        }
+        val targetIndex = (targetPage - 1).coerceAtLeast(0)
+        listState.scrollToItem(targetIndex)
+        didRestoreScroll = true
+        viewModel.ensurePageAvailable(targetPage)
     }
     LaunchedEffect(appSettings.autoScrollSeconds, ui.pages.size, ui.readingMode, isListDragged) {
         if (ui.readingMode == ReadingMode.VERTICAL && appSettings.autoScrollSeconds > 0 && !isListDragged) {
@@ -310,9 +307,10 @@ fun ReaderScreen(
                             if (ui.readingMode == ReadingMode.HORIZONTAL) {
                                 readerScope.launch { pagerState.scrollToPage(target - 1) }
                             } else {
-                                val index = ui.pages.indexOfFirst { it.pageNumber == target }
-                                if (index >= 0) readerScope.launch { listState.animateScrollToItem(index) }
-                                else viewModel.ensurePageAvailable(target)
+                                readerScope.launch {
+                                    listState.animateScrollToItem((target - 1).coerceAtLeast(0))
+                                }
+                                viewModel.ensurePageAvailable(target)
                             }
                         },
                         valueRange = 1f..(ui.totalPages.takeIf { it > 0 } ?: pageCount).toFloat().coerceAtLeast(1f),
