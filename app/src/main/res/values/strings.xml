@@ -236,6 +236,9 @@
     <string name="cd_resume_download">Retomar download</string>
     <string name="cd_pause_download">Pausar download</string>
     <string name="cd_delete_download">Excluir download</string>
+    <string name="cd_history">Histórico</string>
+    <string name="cd_monitor">Monitorar</string>
+    <string name="cd_open_browser">Abrir no navegador</string>
 
     <!-- Notificações de download -->
     <string name="download_completion_channel_name">Downloads concluídos</string>

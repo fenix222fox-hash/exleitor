@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.buddyapps.ehreader.R
+import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.ui.common.GalleryCard
 import com.buddyapps.ehreader.ui.common.GallerySkeletonCard
 import com.buddyapps.ehreader.domain.model.UiState
@@ -42,7 +43,7 @@ import com.buddyapps.ehreader.ui.common.UiStateContent
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun PopularScreen(
-    onOpenGallery: (Long, String) -> Unit,
+    onOpenGallery: (Long, String, SourceSite) -> Unit,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier,
@@ -99,7 +100,7 @@ fun PopularScreen(
                         items(galleries, key = { it.gid }) { summary ->
                             GalleryCard(
                                 summary = summary,
-                                onClick = { onOpenGallery(summary.gid, summary.token) },
+                                onClick = { onOpenGallery(summary.gid, summary.token, summary.sourceSite) },
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope
                             )

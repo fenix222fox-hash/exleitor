@@ -31,6 +31,7 @@ import androidx.navigation.navDeepLink
 import androidx.navigation.toRoute
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.AppSettings
+import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.ui.gallery.GalleryDetailScreen
 import com.buddyapps.ehreader.ui.library.LibraryScreen
 import com.buddyapps.ehreader.ui.popular.PopularScreen
@@ -57,7 +58,7 @@ sealed interface EhRoute {
     data object Settings : EhRoute
 
     @Serializable
-    data class Gallery(val gid: Long, val token: String) : EhRoute
+    data class Gallery(val gid: Long, val token: String, val sourceSite: SourceSite = SourceSite.E_HENTAI) : EhRoute
 
     @Serializable
     data class Reader(
@@ -66,6 +67,7 @@ sealed interface EhRoute {
         val title: String,
         val startPage: Int,
         val pageCount: Int,
+        val sourceSite: SourceSite = SourceSite.E_HENTAI,
         val offlineOnly: Boolean = false
     ) : EhRoute
 }
@@ -174,8 +176,8 @@ fun EhNavHost(
         ) {
             composable<EhRoute.Search> {
                 SearchScreen(
-                    onOpenGallery = { gid, token ->
-                        navController.navigate(EhRoute.Gallery(gid, token))
+                    onOpenGallery = { gid, token, site ->
+                        navController.navigate(EhRoute.Gallery(gid, token, site))
                     },
                     onSettings = { navController.navigate(EhRoute.Settings) },
                     sharedTransitionScope = this@SharedTransitionLayout,
@@ -186,8 +188,8 @@ fun EhNavHost(
             composable<EhRoute.SearchWithTag> { entry ->
                 val tag = entry.toRoute<EhRoute.SearchWithTag>().tag
                 SearchScreen(
-                    onOpenGallery = { gid, token ->
-                        navController.navigate(EhRoute.Gallery(gid, token))
+                    onOpenGallery = { gid, token, site ->
+                        navController.navigate(EhRoute.Gallery(gid, token, site))
                     },
                     onSettings = { navController.navigate(EhRoute.Settings) },
                     initialQuery = tag,
@@ -198,8 +200,8 @@ fun EhNavHost(
 
             composable<EhRoute.Popular> {
                 PopularScreen(
-                    onOpenGallery = { gid, token ->
-                        navController.navigate(EhRoute.Gallery(gid, token))
+                    onOpenGallery = { gid, token, site ->
+                        navController.navigate(EhRoute.Gallery(gid, token, site))
                     },
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this@composable
@@ -208,13 +210,15 @@ fun EhNavHost(
 
             composable<EhRoute.Library> {
                 LibraryScreen(
-                    onOpenGallery = { gid, token ->
-                        navController.navigate(EhRoute.Gallery(gid, token))
+                    onOpenGallery = { gid, token, site ->
+                        navController.navigate(EhRoute.Gallery(gid, token, site))
                     },
                     onSettings = { navController.navigate(EhRoute.Settings) },
                     onSearch = { navController.navigate(EhRoute.Search) { popUpTo(EhRoute.Search) { inclusive = false }; launchSingleTop = true } },
                     onPopular = { navController.navigate(EhRoute.Popular) { launchSingleTop = true } },
-                    onOpenOffline = { gid, token, title, count -> navController.navigate(EhRoute.Reader(gid, token, title, 1, count, offlineOnly = true)) }
+                    onOpenOffline = { gid, token, title, count, site ->
+                        navController.navigate(EhRoute.Reader(gid, token, title, 1, count, sourceSite = site, offlineOnly = true))
+                    }
                 )
             }
 
@@ -223,24 +227,29 @@ fun EhNavHost(
                     navDeepLink { uriPattern = "https://e-hentai.org/g/{gid}/{token}/" },
                     navDeepLink { uriPattern = "https://exhentai.org/g/{gid}/{token}/" }
                 )
-            ) {
+            ) { entry ->
+                val route = entry.toRoute<EhRoute.Gallery>()
                 GalleryDetailScreen(
+                    gid = route.gid,
+                    token = route.token,
+                    sourceSite = route.sourceSite,
                     onBack = { navController.popBackStack() },
-                    onOpenReader = { gid, token, title, startPage, pageCount ->
+                    onOpenReader = { gid, token, title, startPage, pageCount, site ->
                         navController.navigate(
-                            EhRoute.Reader(gid, token, title, startPage, pageCount)
+                            EhRoute.Reader(gid, token, title, startPage, pageCount, sourceSite = site)
                         )
                     },
                     onSearchByTag = { tag ->
                         navController.navigate(EhRoute.SearchWithTag(tag))
-                    },
-                    sharedTransitionScope = this@SharedTransitionLayout,
-                    animatedVisibilityScope = this@composable
+                    }
                 )
             }
 
             composable<EhRoute.Reader> { entry ->
-                ReaderScreen(onBack = { navController.popBackStack() }, offlineOnly = entry.toRoute<EhRoute.Reader>().offlineOnly)
+                ReaderScreen(
+                    onBack = { navController.popBackStack() },
+                    offlineOnly = entry.toRoute<EhRoute.Reader>().offlineOnly
+                )
             }
 
             composable<EhRoute.Settings> {

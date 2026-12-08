@@ -77,6 +77,7 @@ import com.buddyapps.ehreader.domain.model.EhCategory
 import com.buddyapps.ehreader.domain.model.GallerySummary
 import com.buddyapps.ehreader.ui.common.EmptyState
 import com.buddyapps.ehreader.ui.common.GalleryCard
+import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.ui.common.GalleryTile
 import com.buddyapps.ehreader.ui.common.displayLabel
 
@@ -85,11 +86,11 @@ private enum class LibrarySort { ADDED, NAME, PAGES, RATING, TAGS, LANGUAGE }
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun LibraryScreen(
-    onOpenGallery: (Long, String) -> Unit,
+    onOpenGallery: (Long, String, SourceSite) -> Unit,
     onSettings: () -> Unit,
     onSearch: () -> Unit,
     onPopular: () -> Unit,
-    onOpenOffline: (Long, String, String, Int) -> Unit,
+    onOpenOffline: (Long, String, String, Int, SourceSite) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = hiltViewModel()
 ) {
@@ -271,7 +272,7 @@ fun LibraryScreen(
                     GalleryCollection(
                         rows = sortRows(filteredFavs), emptyMessage = R.string.library_empty_favorites,
                         selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
-                        onOpen = { onOpenGallery(it.gid, it.token) }, onSearch = onSearch, onPopular = onPopular
+                        onOpen = { onOpenGallery(it.gid, it.token, it.sourceSite) }, onSearch = onSearch, onPopular = onPopular
                     )
                 }
                 1 -> {
@@ -280,7 +281,7 @@ fun LibraryScreen(
                     GalleryCollection(
                         rows = sortRows(filteredHist), emptyMessage = R.string.library_empty_history,
                         selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
-                        onOpen = { onOpenGallery(it.gid, it.token) }, onSearch = onSearch, onPopular = onPopular
+                        onOpen = { onOpenGallery(it.gid, it.token, it.sourceSite) }, onSearch = onSearch, onPopular = onPopular
                     )
                 }
                 else -> {
@@ -292,7 +293,7 @@ fun LibraryScreen(
                                 DownloadItem(
                                     item.title, item.gid, item.status, item.downloadedPages, item.pageCount,
                                     item.errorMessage,
-                                    onOpenOffline = { onOpenOffline(item.gid, item.token, item.title, item.pageCount) },
+                                    onOpenOffline = { onOpenOffline(item.gid, item.token, item.title, item.pageCount, item.sourceSite) },
                                     onResume = { viewModel.resumeDownload(item.gid) },
                                     onPause = { viewModel.pauseDownload(item.gid) },
                                     onDelete = { viewModel.deleteDownload(item.gid) },

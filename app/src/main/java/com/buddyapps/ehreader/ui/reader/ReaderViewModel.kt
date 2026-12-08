@@ -15,6 +15,7 @@ import com.buddyapps.ehreader.domain.model.GalleryPage
 import com.buddyapps.ehreader.domain.model.ReadingMode
 import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceException
+import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.domain.source.HentaiSource
 import com.buddyapps.ehreader.ui.common.RateLimitController
@@ -54,6 +55,7 @@ class ReaderViewModel @Inject constructor(
     val galleryTitle: String = savedStateHandle.get<String>("title").orEmpty()
     private val knownPageCount: Int = savedStateHandle.get<Int>("pageCount") ?: 0
     private val offlineOnly: Boolean = savedStateHandle.get<Boolean>("offlineOnly") ?: false
+    private val currentSite: SourceSite = runCatching { SourceSite.valueOf(savedStateHandle.get<String>("sourceSite") ?: "E_HENTAI") }.getOrDefault(SourceSite.E_HENTAI)
 
     private val _uiState = MutableStateFlow(
         ReaderUiState(
@@ -146,7 +148,7 @@ class ReaderViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, DiagnosticOutcome.START)
-                val resolved = source.resolvePageImage(page)
+                val resolved = source.resolvePageImage(page, site = currentSite)
                 diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, DiagnosticOutcome.SUCCESS)
                 loadedPages[page.pageNumber] = resolved
                 _uiState.value = _uiState.value.copy(imageResolveErrors = _uiState.value.imageResolveErrors - page.pageNumber)
@@ -213,7 +215,10 @@ class ReaderViewModel @Inject constructor(
     private fun ensureChunk(chunkIndex: Int) {
         val withinKnownTotal = _uiState.value.totalPages > 0 &&
             chunkIndex * EHentaiSource.PAGE_CHUNK_SIZE < _uiState.value.totalPages
-        if (chunkIndex < 0 || chunkIndex in loadedChunks || (!hasMore && !withinKnownTotal)) return
+        // hasMore controla apenas o prefetch sequencial. Um bloco dentro de
+        // totalPages pode ser carregado a qualquer momento, mesmo após o
+        // último bloco conhecido (corrige #17).
+        if (chunkIndex < 0 || chunkIndex in loadedChunks || !withinKnownTotal) return
         if (_uiState.value.totalPages > 0 &&
             chunkIndex * EHentaiSource.PAGE_CHUNK_SIZE >= _uiState.value.totalPages
         ) {
@@ -245,7 +250,7 @@ class ReaderViewModel @Inject constructor(
             )
             rateLimit.cancel()
             try {
-                val result = source.pages(gid, token, chunkIndex)
+                val result = source.pages(gid, token, chunkIndex, currentSite)
                 result.pages.forEach { loadedPages[it.pageNumber] = it }
                 loadedChunks += chunkIndex
                 hasMore = result.hasMore

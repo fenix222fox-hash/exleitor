@@ -1,8 +1,6 @@
 package com.buddyapps.ehreader.ui.gallery
 
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -12,23 +10,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items as lazyItems
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,7 +34,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -55,24 +52,25 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.BorderStroke
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.GalleryDetail
+import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.ui.common.UiStateContent
 import com.buddyapps.ehreader.ui.common.displayLabel
 import com.buddyapps.ehreader.ui.common.placeholderShimmer
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GalleryDetailScreen(
+    gid: Long,
+    token: String,
+    sourceSite: SourceSite = SourceSite.E_HENTAI,
     onBack: () -> Unit,
-    onOpenReader: (Long, String, String, Int, Int) -> Unit,
+    onOpenReader: (Long, String, String, Int, Int, SourceSite) -> Unit,
     onSearchByTag: (String) -> Unit = {},
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier,
     viewModel: GalleryDetailViewModel = hiltViewModel()
 ) {
@@ -95,6 +93,10 @@ fun GalleryDetailScreen(
         viewModel.searchTag.collect { tag ->
             onSearchByTag(tag)
         }
+    }
+
+    LaunchedEffect(gid, token, sourceSite) {
+        viewModel.loadGallery(gid, token, sourceSite)
     }
 
     Scaffold(
@@ -133,7 +135,45 @@ fun GalleryDetailScreen(
                 }
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            BottomAppBar {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val detail = (state as? com.buddyapps.ehreader.domain.model.UiState.Success<GalleryDetail>)?.data
+                    val status = downloaded?.status
+                    val isDownloading = status == com.buddyapps.ehreader.domain.model.DownloadStatus.DOWNLOADING ||
+                        status == com.buddyapps.ehreader.domain.model.DownloadStatus.QUEUED
+                    val isCompleted = status == com.buddyapps.ehreader.domain.model.DownloadStatus.COMPLETED
+
+                    Button(
+                        onClick = { detail?.let { d ->
+                            onOpenReader(d.gid, d.token, d.title, 1, d.pageCount, d.sourceSite)
+                        } },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) {
+                        Text(stringResource(R.string.detail_open))
+                    }
+                    Button(
+                        onClick = viewModel::download,
+                        enabled = detail != null,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) {
+                        Text(when {
+                            isDownloading -> stringResource(R.string.detail_downloading, downloaded?.downloadedPages ?: 0, downloaded?.pageCount ?: 0)
+                            isCompleted -> stringResource(R.string.detail_downloaded_size, downloadBytes / (1024f * 1024f))
+                            status == com.buddyapps.ehreader.domain.model.DownloadStatus.PAUSED -> stringResource(R.string.detail_download_paused)
+                            else -> stringResource(R.string.detail_download)
+                        })
+                    }
+                }
+            }
+        }
     ) { padding ->
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
             UiStateContent(state = state, onRetry = viewModel::load) { detail ->
@@ -141,13 +181,7 @@ fun GalleryDetailScreen(
                     detail = detail,
                     isFavorite = isFavorite,
                     onOpen = {
-                        onOpenReader(
-                            detail.gid,
-                            detail.token,
-                            detail.title,
-                            1,
-                            detail.pageCount
-                        )
+                        onOpenReader(detail.gid, detail.token, detail.title, 1, detail.pageCount, detail.sourceSite)
                     },
                     onDownload = viewModel::download,
                     onFavorite = viewModel::toggleFavorite,
@@ -155,16 +189,14 @@ fun GalleryDetailScreen(
                     downloadState = downloaded,
                     downloadBytes = downloadBytes,
                     previews = previews,
-                    onOpenPage = { page -> onOpenReader(detail.gid, detail.token, detail.title, page, detail.pageCount) },
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope
+                    onOpenPage = { page -> onOpenReader(detail.gid, detail.token, detail.title, page, detail.pageCount, detail.sourceSite) }
                 )
             }
         }
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DetailContent(
     detail: GalleryDetail,
@@ -176,113 +208,163 @@ private fun DetailContent(
     downloadState: com.buddyapps.ehreader.domain.model.DownloadedGallery?,
     downloadBytes: Long,
     previews: List<com.buddyapps.ehreader.domain.model.GalleryPage>,
-    onOpenPage: (Int) -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope
+    onOpenPage: (Int) -> Unit
 ) {
-    LazyColumn(
+    Column(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            val coverBase = Modifier
+        // Cabeçalho compacto: capa pequena à esquerda, título/meta ao lado.
+        Row(
+            modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.32f).dp.coerceIn(180.dp, 280.dp))
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            val coverModifier = Modifier
+                .size(100.dp)
                 .aspectRatio(0.8f)
                 .clip(MaterialTheme.shapes.extraLarge)
 
-            val coverModifier = with(sharedTransitionScope) {
-                with(animatedVisibilityScope) {
-                    coverBase.sharedElement(
-                        rememberSharedContentState(key = "cover-${detail.gid}"),
-                        animatedVisibilityScope = this
-                    )
-                }
-            }
-
             var coverLoading by remember(detail.coverUrl) { mutableStateOf(true) }
-            Card(
-                modifier = Modifier.fillMaxWidth(),
+            Box(modifier = coverModifier.placeholderShimmer(
+                visible = coverLoading,
                 shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                color = MaterialTheme.colorScheme.surfaceVariant
+            )) {
+                AsyncImage(
+                    model = detail.coverUrl,
+                    contentDescription = stringResource(R.string.cd_cover, detail.title),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    onLoading = { coverLoading = true },
+                    onSuccess = { coverLoading = false },
+                    onError = { coverLoading = false }
                 )
-            ) {
-                Box(
-                    modifier = coverModifier.placeholderShimmer(
-                        visible = coverLoading,
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                ) {
-                    AsyncImage(
-                        model = detail.coverUrl,
-                        contentDescription = stringResource(R.string.cd_cover, detail.title),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                        onLoading = { coverLoading = true },
-                        onSuccess = { coverLoading = false },
-                        onError = { coverLoading = false }
+            }
+
+            Column(modifier = Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = detail.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (detail.subtitle.isNotBlank()) {
+                    Text(
+                        text = detail.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val titleModifier = with(sharedTransitionScope) {
-                        with(animatedVisibilityScope) {
-                            Modifier.fillMaxWidth().sharedElement(
-                                rememberSharedContentState(key = "title-${detail.gid}"),
-                                animatedVisibilityScope = this
-                            )
-                        }
-                    }
-                    Text(detail.title, style = MaterialTheme.typography.titleLarge, modifier = titleModifier)
-                    if (detail.subtitle.isNotBlank()) Text(detail.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AssistChip(onClick = {}, enabled = false, label = { Text(detail.category.displayLabel(), style = MaterialTheme.typography.labelSmall) })
-                        Text(stringResource(R.string.detail_pages, detail.pageCount), style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.CenterVertically))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Star, contentDescription = stringResource(R.string.cd_rating), tint = MaterialTheme.colorScheme.tertiary)
-                            Text(stringResource(R.string.detail_rating_value, detail.rating, detail.ratingCount), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    DetailRow(R.string.detail_language, detail.language)
-                    DetailRow(R.string.detail_uploader, detail.uploader)
-                    DetailRow(R.string.detail_posted, detail.postedAt)
-                    DetailRow(R.string.detail_favorites_count, detail.favoriteCount.toString())
-                    DetailRow(R.string.detail_file_size, detail.fileSize)
-                }
+                Text(
+                    text = "${detail.uploader} · ${relativeDate(detail.postedAt)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = stringResource(R.string.detail_pages, detail.pageCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
+        // Linha de ações em ícones.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onFavorite) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = stringResource(if (isFavorite) R.string.cd_unfavorite else R.string.cd_favorite),
+                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = {}) {
+                Icon(
+                    imageVector = Icons.Filled.History,
+                    contentDescription = stringResource(R.string.cd_history),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = {}) {
+                Icon(
+                    imageVector = Icons.Filled.Notifications,
+                    contentDescription = stringResource(R.string.cd_monitor),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = {}) {
+                Icon(
+                    imageVector = Icons.Filled.OpenInBrowser,
+                    contentDescription = stringResource(R.string.cd_open_browser),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // Chips de categoria e idioma.
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AssistChip(
+                onClick = {},
+                enabled = false,
+                label = { Text(detail.category.displayLabel(), style = MaterialTheme.typography.labelSmall) }
+            )
+            if (detail.language.isNotBlank()) {
+                AssistChip(
+                    onClick = {},
+                    enabled = false,
+                    label = { Text(detail.language, style = MaterialTheme.typography.labelSmall) }
+                )
+            }
+        }
+
+        // Metadados em grade de duas colunas.
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item { DetailMetaItem(R.string.detail_language, detail.language) }
+                item { DetailMetaItem(R.string.detail_uploader, detail.uploader) }
+                item { DetailMetaItem(R.string.detail_posted, relativeDate(detail.postedAt)) }
+                item { DetailMetaItem(R.string.detail_favorites_count, detail.favoriteCount.toString()) }
+                item { DetailMetaItem(R.string.detail_file_size, detail.fileSize) }
+                item { DetailMetaItem(R.string.detail_pages, detail.pageCount.toString()) }
+            }
+        }
+
+        // Pré-visualizações de página.
         if (previews.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.detail_page_previews), style = MaterialTheme.typography.titleMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        lazyItems(previews.take(20), key = { it.pageNumber }) { page ->
-                            androidx.compose.material3.Surface(
-                                modifier = Modifier.size(width = 82.dp, height = 112.dp).clickable { onOpenPage(page.pageNumber) },
-                                shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ) {
-                                AsyncImage(model = page.thumbnailUrl, contentDescription = stringResource(R.string.reader_page_indicator, page.pageNumber, detail.pageCount), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (detail.tags.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.detail_tags), style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        detail.tags.forEach { tag ->
-                            androidx.compose.material3.AssistChip(
-                                onClick = { onSearchByTag(tag.fullTag) },
-                                label = { Text(tag.fullTag, style = MaterialTheme.typography.labelSmall) },
-                                modifier = Modifier.heightIn(min = 32.dp)
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(stringResource(R.string.detail_page_previews), style = MaterialTheme.typography.titleMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    lazyItems(previews.take(20), key = { it.pageNumber }) { page ->
+                        androidx.compose.material3.Surface(
+                            modifier = Modifier.size(width = 82.dp, height = 112.dp).clickable { onOpenPage(page.pageNumber) },
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            AsyncImage(
+                                model = page.thumbnailUrl,
+                                contentDescription = stringResource(R.string.reader_page_indicator, page.pageNumber, detail.pageCount),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
                             )
                         }
                     }
@@ -290,49 +372,51 @@ private fun DetailContent(
             }
         }
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+        // Tags clicáveis (namespace + valor).
+        if (detail.tags.isNotEmpty()) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(
-                    onClick = onOpen,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
+                Text(stringResource(R.string.detail_tags), style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(stringResource(R.string.detail_open))
+                    detail.tags.forEach { tag ->
+                        val parts = tag.fullTag.split(":", limit = 2)
+                        val namespace = parts.getOrNull(0)
+                        val value = parts.getOrNull(1)
+                        if (namespace?.isNotBlank() == true && value?.isNotBlank() == true) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AssistChip(
+                                    onClick = {},
+                                    enabled = false,
+                                    label = { Text(namespace + ":", style = MaterialTheme.typography.labelSmall) }
+                                )
+                                AssistChip(
+                                    onClick = { onSearchByTag(tag.fullTag) },
+                                    label = { Text(value, style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
+                        } else {
+                            AssistChip(
+                                onClick = { onSearchByTag(tag.fullTag) },
+                                label = { Text(tag.fullTag, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
                 }
-                OutlinedButton(
-                    onClick = onDownload,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                ) {
-                    Text(when (downloadState?.status) {
-                        com.buddyapps.ehreader.domain.model.DownloadStatus.DOWNLOADING,
-                        com.buddyapps.ehreader.domain.model.DownloadStatus.QUEUED -> stringResource(R.string.detail_downloading, downloadState.downloadedPages, downloadState.pageCount)
-                        com.buddyapps.ehreader.domain.model.DownloadStatus.COMPLETED -> stringResource(R.string.detail_downloaded_size, downloadBytes / (1024f * 1024f))
-                        com.buddyapps.ehreader.domain.model.DownloadStatus.PAUSED -> stringResource(R.string.detail_download_paused)
-                        else -> stringResource(R.string.detail_download)
-                    })
-                }
-            }
-            if (downloadState != null && downloadState.pageCount > 0) {
-                androidx.compose.material3.LinearProgressIndicator(
-                    progress = { (downloadState.downloadedPages.toFloat() / downloadState.pageCount).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
     }
 }
 
 @Composable
-private fun DetailRow(labelRes: Int, value: String) {
+private fun DetailMetaItem(labelRes: Int, value: String) {
     if (value.isBlank()) return
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column {
         Text(
             text = stringResource(labelRes),
             style = MaterialTheme.typography.labelSmall,
@@ -340,8 +424,21 @@ private fun DetailRow(labelRes: Int, value: String) {
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.weight(1f)
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+/** Formata a data de publicação (mostra a original se não puder parsear). */
+@Composable
+private fun relativeDate(postedAt: String): String {
+    if (postedAt.isBlank()) return postedAt
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return try {
+        val millis = java.lang.Long.parseLong(postedAt)
+        android.text.format.DateFormat.getDateFormat(context).format(java.util.Date(millis))
+    } catch (_: NumberFormatException) {
+        postedAt
     }
 }

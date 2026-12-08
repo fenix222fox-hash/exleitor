@@ -17,6 +17,7 @@ import com.buddyapps.ehreader.domain.model.GalleryPage
 import com.buddyapps.ehreader.domain.model.DownloadedGallery
 import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceException
+import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.domain.source.HentaiSource
 import com.buddyapps.ehreader.ui.common.RateLimitController
@@ -46,15 +47,22 @@ class GalleryDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
-    private val gid: Long = checkNotNull(savedStateHandle.get<Long>("gid"))
-    private val token: String = checkNotNull(savedStateHandle.get<String>("token"))
+    private var currentGid: Long = checkNotNull(savedStateHandle.get<Long>("gid"))
+    private var currentToken: String = checkNotNull(savedStateHandle.get<String>("token"))
+    private var currentSite: SourceSite = runCatching { SourceSite.valueOf(savedStateHandle.get<String>("sourceSite") ?: "E_HENTAI") }.getOrDefault(SourceSite.E_HENTAI)
+
+    fun setGallery(gid: Long, token: String, site: SourceSite) {
+        currentGid = gid
+        currentToken = token
+        currentSite = site
+    }
 
     private val _state = MutableStateFlow<UiState<GalleryDetail>>(UiState.Loading)
     val state: StateFlow<UiState<GalleryDetail>> = _state.asStateFlow()
 
     private val _previewPages = MutableStateFlow<List<GalleryPage>>(emptyList())
     val previewPages: StateFlow<List<GalleryPage>> = _previewPages.asStateFlow()
-    val download: StateFlow<DownloadedGallery?> = library.observeDownload(gid)
+    val download: StateFlow<DownloadedGallery?> = library.observeDownload(currentGid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val _downloadBytes = MutableStateFlow(0L)
     val downloadBytes: StateFlow<Long> = _downloadBytes.asStateFlow()
@@ -62,7 +70,7 @@ class GalleryDetailViewModel @Inject constructor(
     fun refreshDownloadBytes() {
         viewModelScope.launch {
             try {
-                _downloadBytes.value = library.downloadedBytesForGallery(gid)
+                _downloadBytes.value = library.downloadedBytesForGallery(currentGid)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -83,7 +91,7 @@ class GalleryDetailViewModel @Inject constructor(
         _searchTag.tryEmit(tag)
     }
 
-    val isFavorite: StateFlow<Boolean> = library.observeIsFavorite(gid)
+    val isFavorite: StateFlow<Boolean> = library.observeIsFavorite(currentGid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private var loadJob: Job? = null
@@ -95,22 +103,19 @@ class GalleryDetailViewModel @Inject constructor(
     )
 
     init {
-        viewModelScope.launch {
-            settingsRepository.settings.collect { settings ->
-                if (!settings.showGalleryPagePreviews) {
-                    _previewPages.value = emptyList()
-                } else if (_previewPages.value.isEmpty() && _state.value is UiState.Success) {
-                    loadPreviewPages()
-                }
-            }
-        }
+        // Não carrega automaticamente: a tela chama loadGallery() com os
+        // parâmetros da rota (gid/token/sourceSite) após a composição.
+    }
+
+    fun loadGallery(gid: Long, token: String, site: SourceSite) {
+        setGallery(gid, token, site)
         load()
     }
 
     private suspend fun loadPreviewPages() {
         if (!settingsRepository.settings.value.showGalleryPagePreviews) return
         val pages = try {
-            source.pages(gid, token, 0).pages
+            source.pages(currentGid, currentToken, 0).pages
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -126,8 +131,8 @@ class GalleryDetailViewModel @Inject constructor(
             diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, DiagnosticOutcome.START)
             _state.value = UiState.Loading
             try {
-                val detail = source.gallery(gid, token)
-                val savedPage = library.getLastReadPage(gid)
+                val detail = source.gallery(currentGid, currentToken, currentSite)
+                val savedPage = library.getLastReadPage(currentGid)
                 library.saveProgress(detail, savedPage)
                 _state.value = UiState.Success(detail)
                 diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH)

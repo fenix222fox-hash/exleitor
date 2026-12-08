@@ -57,6 +57,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.EhCategory
+import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.ui.common.GalleryTile
 import com.buddyapps.ehreader.ui.common.GallerySkeletonCard
 import com.buddyapps.ehreader.ui.common.EmptyState
@@ -69,7 +70,7 @@ import com.buddyapps.ehreader.ui.common.displayMessage
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun SearchScreen(
-    onOpenGallery: (Long, String) -> Unit,
+    onOpenGallery: (Long, String, SourceSite) -> Unit,
     onSettings: () -> Unit,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
@@ -318,7 +319,7 @@ fun SearchScreen(
                         gridItems(galleries, key = { it.gid }) { summary ->
                             GalleryTile(
                                 summary = summary,
-                                onClick = { onOpenGallery(summary.gid, summary.token) },
+                                onClick = { onOpenGallery(summary.gid, summary.token, summary.sourceSite) },
                                 onToggleFavorite = { viewModel.toggleFavorite(summary) },
                                 isFavorite = summary.gid in favoriteIds,
                                 sharedTransitionScope = sharedTransitionScope,
