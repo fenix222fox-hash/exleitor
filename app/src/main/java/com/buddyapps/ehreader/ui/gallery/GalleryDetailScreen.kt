@@ -1,31 +1,34 @@
 package com.buddyapps.ehreader.ui.gallery
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
@@ -35,9 +38,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -57,8 +62,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.buddyapps.ehreader.R
+import com.buddyapps.ehreader.domain.model.DownloadStatus
+import com.buddyapps.ehreader.domain.model.DownloadedGallery
 import com.buddyapps.ehreader.domain.model.GalleryDetail
+import com.buddyapps.ehreader.domain.model.GalleryPage
 import com.buddyapps.ehreader.domain.model.SourceSite
+import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.ui.common.UiStateContent
 import com.buddyapps.ehreader.ui.common.displayLabel
 import com.buddyapps.ehreader.ui.common.placeholderShimmer
@@ -79,9 +88,10 @@ fun GalleryDetailScreen(
     val isFavorite by viewModel.isFavorite.collectAsStateWithLifecycle()
     val downloaded by viewModel.download.collectAsStateWithLifecycle()
     val downloadBytes by viewModel.downloadBytes.collectAsStateWithLifecycle()
+    val lastReadPage by viewModel.lastReadPage.collectAsStateWithLifecycle()
     val previews by viewModel.previewPages.collectAsStateWithLifecycle()
     LaunchedEffect(downloaded?.status) {
-        if (downloaded?.status == com.buddyapps.ehreader.domain.model.DownloadStatus.COMPLETED) viewModel.refreshDownloadBytes()
+        if (downloaded?.status == DownloadStatus.COMPLETED) viewModel.refreshDownloadBytes()
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -89,13 +99,9 @@ fun GalleryDetailScreen(
     LaunchedEffect(viewModel, context) {
         viewModel.messages.collect { messageRes -> snackbarHostState.showSnackbar(context.getString(messageRes)) }
     }
-
     LaunchedEffect(viewModel.searchTag) {
-        viewModel.searchTag.collect { tag ->
-            onSearchByTag(tag)
-        }
+        viewModel.searchTag.collect(onSearchByTag)
     }
-
     LaunchedEffect(gid, token, sourceSite) {
         viewModel.loadGallery(gid, token, sourceSite)
     }
@@ -105,31 +111,17 @@ fun GalleryDetailScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.detail_title),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
+                title = { Text(stringResource(R.string.detail_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = viewModel::toggleFavorite,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
+                    IconButton(onClick = viewModel::toggleFavorite, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(
                             imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = stringResource(
-                                if (isFavorite) R.string.cd_unfavorite else R.string.cd_favorite
-                            ),
+                            contentDescription = stringResource(if (isFavorite) R.string.cd_unfavorite else R.string.cd_favorite),
                             tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -138,39 +130,39 @@ fun GalleryDetailScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
+            val detail = (state as? UiState.Success<GalleryDetail>)?.data
             BottomAppBar {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val detail = (state as? com.buddyapps.ehreader.domain.model.UiState.Success<GalleryDetail>)?.data
-                    val status = downloaded?.status
-                    val isDownloading = status == com.buddyapps.ehreader.domain.model.DownloadStatus.DOWNLOADING ||
-                        status == com.buddyapps.ehreader.domain.model.DownloadStatus.QUEUED
-                    val isCompleted = status == com.buddyapps.ehreader.domain.model.DownloadStatus.COMPLETED
-
                     Button(
-                        onClick = { detail?.let { d ->
-                            onOpenReader(d.gid, d.token, d.title, 1, d.pageCount, d.sourceSite)
-                        } },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        onClick = {
+                            detail?.let { d ->
+                                onOpenReader(d.gid, d.token, d.title, lastReadPage.coerceIn(1, d.pageCount.coerceAtLeast(1)), d.pageCount, d.sourceSite)
+                            }
+                        },
+                        enabled = detail != null,
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                     ) {
-                        Text(stringResource(R.string.detail_open))
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Text(
+                            stringResource(R.string.detail_continue_page, lastReadPage),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
                     }
-                    Button(
+                    OutlinedButton(
                         onClick = viewModel::download,
                         enabled = detail != null,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                     ) {
-                        Text(when {
-                            isDownloading -> stringResource(R.string.detail_downloading, downloaded?.downloadedPages ?: 0, downloaded?.pageCount ?: 0)
-                            isCompleted -> stringResource(R.string.detail_downloaded_size, downloadBytes / (1024f * 1024f))
-                            status == com.buddyapps.ehreader.domain.model.DownloadStatus.PAUSED -> stringResource(R.string.detail_download_paused)
-                            else -> stringResource(R.string.detail_download)
-                        })
+                        Icon(Icons.Filled.DownloadForOffline, contentDescription = null)
+                        Text(stringResource(R.string.detail_download), modifier = Modifier.padding(start = 4.dp))
                     }
                 }
             }
@@ -182,13 +174,20 @@ fun GalleryDetailScreen(
                     detail = detail,
                     isFavorite = isFavorite,
                     onContinueReading = {
-                        viewModel.continueReading { page ->
-                            onOpenReader(detail.gid, detail.token, detail.title, page.coerceIn(1, detail.pageCount.coerceAtLeast(1)), detail.pageCount, detail.sourceSite)
-                        }
+                        onOpenReader(detail.gid, detail.token, detail.title, lastReadPage.coerceIn(1, detail.pageCount.coerceAtLeast(1)), detail.pageCount, detail.sourceSite)
                     },
                     onOpenBrowser = {
                         val url = Uri.parse("https://${detail.sourceSite.host}/g/${detail.gid}/${detail.token}/")
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                    },
+                    onShare = {
+                        val url = "https://${detail.sourceSite.host}/g/${detail.gid}/${detail.token}/"
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, detail.title)
+                            putExtra(Intent.EXTRA_TEXT, url)
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(intent, context.getString(R.string.detail_share))) }
                     },
                     onDownload = viewModel::download,
                     onFavorite = viewModel::toggleFavorite,
@@ -196,6 +195,7 @@ fun GalleryDetailScreen(
                     downloadState = downloaded,
                     downloadBytes = downloadBytes,
                     previews = previews,
+                    lastReadPage = lastReadPage,
                     onOpenPage = { page -> onOpenReader(detail.gid, detail.token, detail.title, page, detail.pageCount, detail.sourceSite) }
                 )
             }
@@ -203,169 +203,138 @@ fun GalleryDetailScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun DetailContent(
     detail: GalleryDetail,
     isFavorite: Boolean,
     onContinueReading: () -> Unit,
     onOpenBrowser: () -> Unit,
+    onShare: () -> Unit,
     onDownload: () -> Unit,
     onFavorite: () -> Unit,
     onSearchByTag: (String) -> Unit,
-    downloadState: com.buddyapps.ehreader.domain.model.DownloadedGallery?,
+    downloadState: DownloadedGallery?,
     downloadBytes: Long,
-    previews: List<com.buddyapps.ehreader.domain.model.GalleryPage>,
+    previews: List<GalleryPage>,
+    lastReadPage: Int,
     onOpenPage: (Int) -> Unit
 ) {
-    Column(
+    LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Cabeçalho compacto: capa pequena à esquerda, título/meta ao lado.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            val coverModifier = Modifier
-                .size(100.dp)
-                .aspectRatio(0.8f)
-                .clip(MaterialTheme.shapes.extraLarge)
-
-            var coverLoading by remember(detail.coverUrl) { mutableStateOf(true) }
-            Box(modifier = coverModifier.placeholderShimmer(
-                visible = coverLoading,
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceVariant
-            )) {
-                AsyncImage(
-                    model = detail.coverUrl,
-                    contentDescription = stringResource(R.string.cd_cover, detail.title),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                    onLoading = { coverLoading = true },
-                    onSuccess = { coverLoading = false },
-                    onError = { coverLoading = false }
-                )
-            }
-
-            Column(modifier = Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = detail.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (detail.subtitle.isNotBlank()) {
-                    Text(
-                        text = detail.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text(
-                    text = "${detail.uploader} · ${relativeDate(detail.postedAt)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = stringResource(R.string.detail_pages, detail.pageCount),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        // Linha de ações em ícones.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onFavorite) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = stringResource(if (isFavorite) R.string.cd_unfavorite else R.string.cd_favorite),
-                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = onContinueReading) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = stringResource(R.string.cd_continue_reading),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = onOpenBrowser) {
-                Icon(
-                    imageVector = Icons.Filled.OpenInBrowser,
-                    contentDescription = stringResource(R.string.cd_open_browser),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        // Chips de categoria e idioma.
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AssistChip(
-                onClick = {},
-                enabled = false,
-                label = { Text(detail.category.displayLabel(), style = MaterialTheme.typography.labelSmall) }
-            )
-            if (detail.language.isNotBlank()) {
-                AssistChip(
-                    onClick = {},
-                    enabled = false,
-                    label = { Text(detail.language, style = MaterialTheme.typography.labelSmall) }
-                )
-            }
-        }
-
-        // Metadados em grade de duas colunas.
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
-                item { DetailMetaItem(R.string.detail_language, detail.language) }
-                item { DetailMetaItem(R.string.detail_uploader, detail.uploader) }
-                item { DetailMetaItem(R.string.detail_posted, relativeDate(detail.postedAt)) }
-                item { DetailMetaItem(R.string.detail_favorites_count, detail.favoriteCount.toString()) }
-                item { DetailMetaItem(R.string.detail_file_size, detail.fileSize) }
-                item { DetailMetaItem(R.string.detail_page_count_label, detail.pageCount.toString()) }
-            }
-        }
-
-        // Pré-visualizações de página.
-        if (previews.isNotEmpty()) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(stringResource(R.string.detail_page_previews), style = MaterialTheme.typography.titleMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    lazyItems(previews.take(20), key = { it.pageNumber }) { page ->
-                        androidx.compose.material3.Surface(
-                            modifier = Modifier.size(width = 82.dp, height = 112.dp).clickable { onOpenPage(page.pageNumber) },
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        var coverLoading by remember(detail.coverUrl) { mutableStateOf(true) }
+                        Box(
+                            modifier = Modifier.size(width = 92.dp, height = 132.dp)
+                                .clip(MaterialTheme.shapes.large)
+                                .placeholderShimmer(visible = coverLoading, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             AsyncImage(
-                                model = page.thumbnailUrl,
-                                contentDescription = stringResource(R.string.reader_page_indicator, page.pageNumber, detail.pageCount),
+                                model = detail.coverUrl,
+                                contentDescription = stringResource(R.string.cd_cover, detail.title),
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.fillMaxSize(),
+                                onLoading = { coverLoading = true },
+                                onSuccess = { coverLoading = false },
+                                onError = { coverLoading = false }
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f).padding(start = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(detail.title, style = MaterialTheme.typography.titleMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                            if (detail.subtitle.isNotBlank()) {
+                                Text(detail.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(
+                                text = listOf(detail.uploader, relativeDate(detail.postedAt)).filter(String::isNotBlank).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DetailAction(
+                            modifier = Modifier.weight(1f),
+                            icon = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            label = stringResource(if (isFavorite) R.string.detail_unfavorite else R.string.detail_favorite),
+                            tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = onFavorite
+                        )
+                        val downloadLabel = when (downloadState?.status) {
+                            DownloadStatus.COMPLETED -> stringResource(R.string.detail_downloaded_short)
+                            DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> stringResource(R.string.detail_downloading_short)
+                            DownloadStatus.PAUSED -> stringResource(R.string.detail_download_paused)
+                            else -> stringResource(R.string.detail_download)
+                        }
+                        DetailAction(
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Filled.DownloadForOffline,
+                            label = downloadLabel,
+                            onClick = onDownload
+                        )
+                        DetailAction(modifier = Modifier.weight(1f), icon = Icons.Filled.OpenInBrowser, label = stringResource(R.string.detail_open_browser), onClick = onOpenBrowser)
+                        DetailAction(modifier = Modifier.weight(1f), icon = Icons.Filled.Share, label = stringResource(R.string.detail_share), onClick = onShare)
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DetailStat(R.string.detail_page_count_label, detail.pageCount.toString(), Modifier.weight(1f))
+                    DetailStat(R.string.detail_file_size, detail.fileSize.ifBlank { "—" }, Modifier.weight(1.1f))
+                    DetailStat(R.string.detail_language, detail.language.ifBlank { "—" }, Modifier.weight(1f))
+                    DetailStat(R.string.detail_rating, stringResource(R.string.detail_rating_compact, detail.rating), Modifier.weight(0.9f))
+                }
+            }
+        }
+
+        item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AssistChip(onClick = {}, enabled = false, label = { Text(detail.category.displayLabel()) })
+                if (detail.language.isNotBlank()) AssistChip(onClick = {}, enabled = false, label = { Text(detail.language) })
+                if (detail.subtitle.isNotBlank()) AssistChip(onClick = {}, enabled = false, label = { Text(detail.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+            }
+        }
+
+        if (detail.tags.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.detail_tags), style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        detail.tags.forEach { tag ->
+                            AssistChip(
+                                onClick = { onSearchByTag(tag.fullTag) },
+                                label = { Text(tag.fullTag, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             )
                         }
                     }
@@ -373,41 +342,48 @@ private fun DetailContent(
             }
         }
 
-        // Tags clicáveis (namespace + valor).
-        if (detail.tags.isNotEmpty()) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(stringResource(R.string.detail_tags), style = MaterialTheme.typography.titleMedium)
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    detail.tags.forEach { tag ->
-                        val parts = tag.fullTag.split(":", limit = 2)
-                        val namespace = parts.getOrNull(0)
-                        val value = parts.getOrNull(1)
-                        if (namespace?.isNotBlank() == true && value?.isNotBlank() == true) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                AssistChip(
-                                    onClick = {},
-                                    enabled = false,
-                                    label = { Text(namespace + ":", style = MaterialTheme.typography.labelSmall) }
-                                )
-                                AssistChip(
-                                    onClick = { onSearchByTag(tag.fullTag) },
-                                    label = { Text(value, style = MaterialTheme.typography.labelSmall) }
+        if (previews.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.detail_page_previews), style = MaterialTheme.typography.titleMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        lazyItems(previews.take(4), key = { it.pageNumber }) { page ->
+                            Surface(
+                                modifier = Modifier.size(width = 92.dp, height = 132.dp).clickable { onOpenPage(page.pageNumber) },
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                AsyncImage(
+                                    model = page.thumbnailUrl,
+                                    contentDescription = stringResource(R.string.reader_page_indicator, page.pageNumber, detail.pageCount),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
-                        } else {
-                            AssistChip(
-                                onClick = { onSearchByTag(tag.fullTag) },
-                                label = { Text(tag.fullTag, style = MaterialTheme.typography.labelSmall) }
-                            )
                         }
                     }
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onContinueReading),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        stringResource(R.string.detail_last_read_page, lastReadPage.coerceIn(1, detail.pageCount.coerceAtLeast(1)), detail.pageCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(stringResource(R.string.detail_continue), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp))
                 }
             }
         }
@@ -415,19 +391,28 @@ private fun DetailContent(
 }
 
 @Composable
-private fun DetailMetaItem(labelRes: Int, value: String) {
-    if (value.isBlank()) return
-    Column {
-        Text(
-            text = stringResource(labelRes),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.fillMaxWidth()
-        )
+private fun DetailAction(
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(vertical = 6.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint)
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun DetailStat(labelRes: Int, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.padding(horizontal = 3.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(labelRes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

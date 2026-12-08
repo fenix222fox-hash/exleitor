@@ -62,6 +62,8 @@ class GalleryDetailViewModel @Inject constructor(
 
     private val _previewPages = MutableStateFlow<List<GalleryPage>>(emptyList())
     val previewPages: StateFlow<List<GalleryPage>> = _previewPages.asStateFlow()
+    private val _lastReadPage = MutableStateFlow(1)
+    val lastReadPage: StateFlow<Int> = _lastReadPage.asStateFlow()
     val download: StateFlow<DownloadedGallery?> = library.observeDownload(currentGid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val _downloadBytes = MutableStateFlow(0L)
@@ -93,8 +95,9 @@ class GalleryDetailViewModel @Inject constructor(
 
     fun continueReading(onPageReady: (Int) -> Unit) {
         viewModelScope.launch {
-            val page = runCatching { library.getLastReadPage(currentGid) }.getOrDefault(1)
-            onPageReady(page.coerceAtLeast(1))
+            val page = runCatching { library.getLastReadPage(currentGid) }.getOrDefault(1).coerceAtLeast(1)
+            _lastReadPage.value = page
+            onPageReady(page)
         }
     }
 
@@ -140,7 +143,8 @@ class GalleryDetailViewModel @Inject constructor(
             _state.value = UiState.Loading
             try {
                 val detail = source.gallery(currentGid, currentToken, currentSite)
-                val savedPage = library.getLastReadPage(currentGid)
+                val savedPage = library.getLastReadPage(currentGid).coerceAtLeast(1)
+                _lastReadPage.value = savedPage
                 library.saveProgress(detail, savedPage)
                 _state.value = UiState.Success(detail)
                 diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH)

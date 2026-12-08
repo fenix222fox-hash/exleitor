@@ -132,6 +132,14 @@
     <string name="detail_tags">Tags</string>
     <string name="detail_open">Open</string>
     <string name="detail_download">Download</string>
+    <string name="detail_downloaded_short">Downloaded</string>
+    <string name="detail_downloading_short">Downloading</string>
+    <string name="detail_open_browser">Open in browser</string>
+    <string name="detail_share">Share</string>
+    <string name="detail_continue">Continue →</string>
+    <string name="detail_continue_page">Continue (p. %1$d)</string>
+    <string name="detail_last_read_page">Last read: page %1$d of %2$d</string>
+    <string name="detail_rating_compact">%1$.2f ★</string>
     <string name="detail_favorite">Add to favorites</string>
     <string name="detail_unfavorite">Remove from favorites</string>
     <string name="msg_favorite_added">Added to favorites</string>
