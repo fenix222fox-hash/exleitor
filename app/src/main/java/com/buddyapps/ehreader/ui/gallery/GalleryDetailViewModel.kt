@@ -47,9 +47,9 @@ class GalleryDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
-    private var currentGid: Long = checkNotNull(savedStateHandle.get<Long>("gid"))
-    private var currentToken: String = checkNotNull(savedStateHandle.get<String>("token"))
-    private var currentSite: SourceSite = runCatching { SourceSite.valueOf(savedStateHandle.get<String>("sourceSite") ?: "E_HENTAI") }.getOrDefault(SourceSite.E_HENTAI)
+    private var currentGid: Long = -1L
+    private var currentToken: String = ""
+    private var currentSite: SourceSite = SourceSite.E_HENTAI
 
     fun setGallery(gid: Long, token: String, site: SourceSite) {
         currentGid = gid
