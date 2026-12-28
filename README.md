@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/fenix222fox-hash/exleitor/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/fenix222fox-hash/exleitor/ci.yml?branch=cursor/exleitor-audit-redesign-80d4&label=CI" alt="Status do CI"></a>
-  <a href="https://github.com/fenix222fox-hash/exleitor/releases"><img src="https://img.shields.io/github/v/release/fenix222fox-hash/exleitor?include_prereleases&label=release" alt="Última release, incluindo builds de teste"></a>
+  <a href="https://github.com/fenix222fox-hash/exleitor/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/fenix222fox-hash/exleitor/ci.yml?branch=main&label=CI" alt="Status do CI"></a>
+  <a href="https://github.com/fenix222fox-hash/exleitor/releases/latest"><img src="https://img.shields.io/github/v/release/fenix222fox-hash/exleitor?label=release" alt="Última release estável"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg" alt="Licença Apache 2.0"></a>
   <img src="https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.1">
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0 ou superior">
@@ -34,7 +34,8 @@ Os APKs ficam em [Releases](https://github.com/fenix222fox-hash/exleitor/release
 
 - Builds estáveis aparecem como release normal
 - Builds de teste aparecem como **pre-release**
-- O arquivo segue o nome `ExLeitor-<tag>.apk`, por exemplo `ExLeitor-v1.7.0-test.5.apk`
+- O arquivo segue o nome `ExLeitor-<tag>.apk`, por exemplo `ExLeitor-v1.7.0.apk`
+- A versão estável 1.7.0 usa uma chave de assinatura nova. Quem tem a 1.6.3 ou um build de teste precisa desinstalar uma vez antes de instalar. Exporte o backup em Ajustes, Downloads e dados, para manter favoritos.
 
 No Android, permita a instalação de apps dessa fonte se o sistema pedir. O pacote usa o `applicationId` `com.buddyapps.ehreader`.
 
@@ -77,7 +78,7 @@ Requisitos: JDK 17 e Android SDK com `platforms/android-36`, `build-tools/36.1.0
 
 O APK de desenvolvimento fica em `app/build/outputs/apk/debug/app-debug.apk`.
 
-Para um release assinado, configure `keystore.properties` na raiz e rode:
+Para um release assinado, configure `keystore.properties` na raiz, ou as variáveis `EXLEITOR_KEYSTORE_FILE`, `EXLEITOR_KEYSTORE_PASSWORD`, `EXLEITOR_KEY_ALIAS` e `EXLEITOR_KEY_PASSWORD`, e rode:
 
 ```bash
 ./gradlew assembleRelease

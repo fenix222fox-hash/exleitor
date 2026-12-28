@@ -274,16 +274,14 @@ fun EhNavHost(
                 )
             ) { entry ->
                 val route = entry.toRoute<EhRoute.Gallery>()
-                val context = androidx.compose.ui.platform.LocalContext.current
-                val resolvedSite = remember(route.gid, route.token, route.sourceSite) {
-                    val data = (context as? android.app.Activity)?.intent?.data
-                    val host = data?.host.orEmpty()
-                    val pathGid = data?.pathSegments?.getOrNull(1)?.toLongOrNull()
-                    when {
-                        pathGid == route.gid && host.contains("exhentai") -> SourceSite.EX_HENTAI
-                        pathGid == route.gid && host.contains("e-hentai") -> SourceSite.E_HENTAI
-                        else -> route.sourceSite
+                val resolvedSite = remember(entry, route.gid, route.token, route.sourceSite) {
+                    val deepLinkIntent = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        entry.arguments?.getParcelable(androidx.navigation.NavController.KEY_DEEP_LINK_INTENT, android.content.Intent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        entry.arguments?.getParcelable(androidx.navigation.NavController.KEY_DEEP_LINK_INTENT)
                     }
+                    GalleryDeepLink.sourceSite(deepLinkIntent, route.gid, route.sourceSite)
                 }
                 GalleryDetailScreen(
                     gid = route.gid,

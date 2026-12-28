@@ -16,7 +16,10 @@ import com.buddyapps.ehreader.domain.model.GalleryDetail
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,12 +32,14 @@ class DownloadManagerRepository @Inject constructor(
 ) {
     private val workManager: WorkManager
         get() = WorkManager.getInstance(context)
+    private val locks = ConcurrentHashMap<Long, Mutex>()
 
-    suspend fun enqueueOrResume(detail: GalleryDetail) {
+    suspend fun enqueueOrResume(detail: GalleryDetail) = withDownloadLock(detail.gid) {
         val workName = GalleryDownloadWorker.uniqueWorkName(detail.gid)
         val activeWork = workManager.getWorkInfosForUniqueWorkFlow(workName).first().any { !it.state.isFinished }
-        if (activeWork) return
+        if (activeWork) return@withDownloadLock
         val existing = libraryDao.getDownload(detail.gid)
+        if (existing?.status == DownloadStatus.COMPLETED.name) return@withDownloadLock
         val alreadyPages = libraryRepository.getOfflinePageMap(detail.gid).size
         libraryDao.upsertDownload(
             DownloadEntity(
@@ -54,30 +59,49 @@ class DownloadManagerRepository @Inject constructor(
         enqueueWorker(detail.gid, detail.token, detail.title)
     }
 
-    suspend fun resumeById(gid: Long) {
-        val existing = libraryDao.getDownload(gid) ?: return
-        libraryDao.updateDownloadStatus(gid, DownloadStatus.QUEUED.name, null, System.currentTimeMillis())
-        enqueueWorker(existing.gid, existing.token, existing.title)
+    suspend fun resumeById(gid: Long) = withDownloadLock(gid) {
+        val existing = libraryDao.getDownload(gid) ?: return@withDownloadLock
+        if (existing.status == DownloadStatus.COMPLETED.name) return@withDownloadLock
+        // Espera o worker anterior terminar o cancelamento antes de enfileirar de novo.
+        waitForWorkFinished(GalleryDownloadWorker.uniqueWorkName(gid))
+        val latest = libraryDao.getDownload(gid) ?: return@withDownloadLock
+        if (latest.status == DownloadStatus.COMPLETED.name) return@withDownloadLock
+        libraryDao.markDownloadQueued(gid, System.currentTimeMillis())
+        enqueueWorker(latest.gid, latest.token, latest.title)
     }
 
-    suspend fun pauseDownload(gid: Long) {
-        val current = libraryDao.getDownload(gid) ?: return
-        if (current.status == DownloadStatus.COMPLETED.name || current.status == DownloadStatus.FAILED.name) return
-        libraryDao.updateDownloadStatus(gid, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+    suspend fun pauseDownload(gid: Long) = withDownloadLock(gid) {
+        val changed = libraryDao.setDownloadStatusIfActive(
+            gid,
+            DownloadStatus.PAUSED.name,
+            null,
+            System.currentTimeMillis()
+        )
+        if (changed == 0) return@withDownloadLock
         awaitCancellation(GalleryDownloadWorker.uniqueWorkName(gid))
         val after = libraryDao.getDownload(gid)
-        if (after?.status == DownloadStatus.COMPLETED.name) return
+        if (after?.status == DownloadStatus.COMPLETED.name || after?.status == DownloadStatus.FAILED.name) return@withDownloadLock
+        if (after?.status == DownloadStatus.QUEUED.name) return@withDownloadLock
     }
 
-    suspend fun cancelAndDelete(gid: Long): List<String> {
+    suspend fun cancelAndDelete(gid: Long): List<String> = withDownloadLock(gid) {
         awaitCancellation(GalleryDownloadWorker.uniqueWorkName(gid))
-        return libraryRepository.deleteDownload(gid)
+        libraryRepository.deleteDownload(gid)
     }
 
     private suspend fun awaitCancellation(name: String) {
         val operation = workManager.cancelUniqueWork(name)
         withContext(Dispatchers.IO) { operation.result.get() }
+        waitForWorkFinished(name)
+    }
+
+    private suspend fun waitForWorkFinished(name: String) {
         workManager.getWorkInfosForUniqueWorkFlow(name).first { infos -> infos.isEmpty() || infos.all { it.state.isFinished } }
+    }
+
+    private suspend fun <T> withDownloadLock(gid: Long, block: suspend () -> T): T {
+        val mutex = locks.getOrPut(gid) { Mutex() }
+        return mutex.withLock { block() }
     }
 
     private fun enqueueWorker(gid: Long, token: String, title: String) {

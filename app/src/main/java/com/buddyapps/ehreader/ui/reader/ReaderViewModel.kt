@@ -24,11 +24,18 @@ import com.buddyapps.ehreader.ui.common.RateLimitController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
 
@@ -76,11 +83,15 @@ class ReaderViewModel @Inject constructor(
     private val loadedPages = linkedMapOf<Int, GalleryPage>()
     private val loadedChunks = mutableSetOf<Int>()
     private val resolvingPages = mutableSetOf<Int>()
+    private val resolveJobs = mutableMapOf<Int, Job>()
+    private val resolveMutex = Mutex()
+    private var bindGeneration = 0
     private var hasMore = true
     private var failedChunkIndex: Int? = null
     private var chunkJob: Job? = null
     private var pendingChunkIndex: Int? = null
     private var progressJob: Job? = null
+    private val progressScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val rateLimit = RateLimitController(
         scope = viewModelScope,
@@ -110,6 +121,9 @@ class ReaderViewModel @Inject constructor(
         this.currentSite = sourceSite
         this.offlineOnly = offlineOnly
         bound = gid > 0L && token.isNotBlank()
+        bindGeneration++
+        resolveJobs.values.forEach { it.cancel() }
+        resolveJobs.clear()
         loadedPages.clear()
         loadedChunks.clear()
         resolvingPages.clear()
@@ -165,8 +179,11 @@ class ReaderViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(currentPage = safePage)
 
         progressJob?.cancel()
-        progressJob = viewModelScope.launch {
-            runCatching { library.updateProgressOnly(gid, safePage) }
+        val galleryId = gid
+        progressJob = progressScope.launch {
+            withContext(NonCancellable) {
+                runCatching { library.updateProgressOnly(galleryId, safePage) }
+            }
         }
 
         requestPagesAroundCurrent(safePage)
@@ -183,26 +200,43 @@ class ReaderViewModel @Inject constructor(
         if (!forceRetry && (!page.resolvedImageUrl.isNullOrBlank() || !page.localFilePath.isNullOrBlank())) return
         if (page.pageNumber in resolvingPages) return
         resolvingPages += page.pageNumber
-        viewModelScope.launch {
+        val generation = bindGeneration
+        val galleryId = gid
+        val galleryToken = token
+        val site = currentSite
+        resolveJobs[page.pageNumber] = viewModelScope.launch {
             try {
                 diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, DiagnosticOutcome.START)
-                val resolved = source.resolvePageImage(page, site = currentSite)
+                val resolved = source.resolvePageImage(page, site = site)
+                if (generation != bindGeneration || galleryId != gid || galleryToken != token) return@launch
                 diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, DiagnosticOutcome.SUCCESS)
-                loadedPages[page.pageNumber] = resolved
-                _uiState.value = _uiState.value.copy(imageResolveErrors = _uiState.value.imageResolveErrors - page.pageNumber)
-                publishPages()
+                resolveMutex.withLock {
+                    if (generation != bindGeneration) return@withLock
+                    loadedPages[page.pageNumber] = resolved
+                    _uiState.value = _uiState.value.copy(imageResolveErrors = _uiState.value.imageResolveErrors - page.pageNumber)
+                    publishPages()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SourceException) {
+                if (generation != bindGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, e.error.toDiagnosticOutcome())
-                _uiState.value = _uiState.value.copy(imageResolveErrors = _uiState.value.imageResolveErrors + page.pageNumber)
-                // Mantém a miniatura como fallback; oferece retry explícito.
+                resolveMutex.withLock {
+                    if (generation != bindGeneration) return@withLock
+                    _uiState.value = _uiState.value.copy(imageResolveErrors = _uiState.value.imageResolveErrors + page.pageNumber)
+                }
             } catch (_: Exception) {
+                if (generation != bindGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.IMAGE_RESOLVE, DiagnosticOutcome.ERROR)
-                _uiState.value = _uiState.value.copy(imageResolveErrors = _uiState.value.imageResolveErrors + page.pageNumber)
-                // Do not log exception messages or URLs.
+                resolveMutex.withLock {
+                    if (generation != bindGeneration) return@withLock
+                    _uiState.value = _uiState.value.copy(imageResolveErrors = _uiState.value.imageResolveErrors + page.pageNumber)
+                }
             } finally {
-                resolvingPages -= page.pageNumber
+                if (generation == bindGeneration) {
+                    resolvingPages -= page.pageNumber
+                    resolveJobs.remove(page.pageNumber)
+                }
             }
         }
     }
@@ -255,10 +289,10 @@ class ReaderViewModel @Inject constructor(
     private fun ensureChunk(chunkIndex: Int) {
         val withinKnownTotal = _uiState.value.totalPages > 0 &&
             chunkIndex * EHentaiSource.PAGE_CHUNK_SIZE < _uiState.value.totalPages
-        // hasMore controla apenas o prefetch sequencial. Um bloco dentro de
-        // totalPages pode ser carregado a qualquer momento, mesmo após o
-        // último bloco conhecido (corrige #17).
-        if (chunkIndex < 0 || chunkIndex in loadedChunks || !withinKnownTotal) return
+        // Sem total conhecido, o prefetch segue hasMore. Com total, um bloco
+        // dentro dele pode ser carregado mesmo depois do último bloco sequencial.
+        if (chunkIndex < 0 || chunkIndex in loadedChunks) return
+        if (!withinKnownTotal && !(_uiState.value.totalPages <= 0 && hasMore)) return
         if (_uiState.value.totalPages > 0 &&
             chunkIndex * EHentaiSource.PAGE_CHUNK_SIZE >= _uiState.value.totalPages
         ) {
@@ -371,9 +405,21 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
+    fun flushProgress() {
+        val galleryId = gid
+        val page = _uiState.value.currentPage
+        if (galleryId <= 0L) return
+        progressScope.launch {
+            withContext(NonCancellable) {
+                runCatching { library.updateProgressOnly(galleryId, page) }
+            }
+        }
+    }
+
     override fun onCleared() {
         rateLimit.cancel()
-        progressJob?.cancel()
+        flushProgress()
+        resolveJobs.values.forEach { it.cancel() }
         super.onCleared()
     }
 

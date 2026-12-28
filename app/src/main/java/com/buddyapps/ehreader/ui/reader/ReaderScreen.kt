@@ -92,6 +92,9 @@ fun ReaderScreen(
     LaunchedEffect(gid, token, title, startPage, knownPageCount, sourceSite, offlineOnly) {
         viewModel.bind(gid, token, title, startPage, knownPageCount, sourceSite, offlineOnly)
     }
+    DisposableEffect(Unit) {
+        onDispose { viewModel.flushProgress() }
+    }
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
     val hostView = LocalView.current

@@ -5,6 +5,8 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+exleitor-release-credentials.txt
+*.jks.base64.txt
 *.apk
 *.aab
 *.ap_

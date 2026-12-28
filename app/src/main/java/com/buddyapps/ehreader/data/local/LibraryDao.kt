@@ -98,6 +98,12 @@ interface LibraryDao {
     @Query("UPDATE downloads SET status = :status, errorMessage = :errorMessage, updatedAt = :updatedAt WHERE gid = :gid")
     suspend fun setDownloadStatus(gid: Long, status: String, errorMessage: String?, updatedAt: Long): Int
 
+    @Query("UPDATE downloads SET status = :status, errorMessage = :errorMessage, updatedAt = :updatedAt WHERE gid = :gid AND status NOT IN ('COMPLETED', 'FAILED')")
+    suspend fun setDownloadStatusIfActive(gid: Long, status: String, errorMessage: String?, updatedAt: Long): Int
+
+    @Query("UPDATE downloads SET status = 'QUEUED', errorMessage = NULL, updatedAt = :updatedAt WHERE gid = :gid AND status != 'COMPLETED'")
+    suspend fun markDownloadQueued(gid: Long, updatedAt: Long): Int
+
     suspend fun updateDownloadStatus(gid: Long, status: String, errorMessage: String?, updatedAt: Long) {
         check(setDownloadStatus(gid, status, errorMessage, updatedAt) == 1) {
             "Download row $gid no longer exists"

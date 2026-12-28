@@ -187,9 +187,10 @@ class GalleryDownloadWorker @AssistedInject constructor(
     }
 
     private suspend fun handleCancellationOrPause(gid: Long) {
-        val current = libraryDao.getDownload(gid)
-        if (current?.status == DownloadStatus.DOWNLOADING.name || current?.status == DownloadStatus.QUEUED.name) {
-            libraryDao.updateDownloadStatus(gid, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
+        val current = libraryDao.getDownload(gid) ?: return
+        // QUEUED significa que uma retomada já pediu um worker novo; não voltar para PAUSED.
+        if (current.status == DownloadStatus.DOWNLOADING.name || current.status == DownloadStatus.PAUSED.name) {
+            libraryDao.setDownloadStatusIfActive(gid, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
         }
     }
 

@@ -264,12 +264,8 @@ class AuthRepository @Inject constructor(
             return LoginResult.Success(buildCurrentStatus())
         }
 
-        // Tem credenciais salvas? Faz login de verdade. Falha transitória
-        // preserva as credenciais; login() só as apaga se o servidor recusar a senha.
-        val creds = settingsRepository.getCredentials()
-        if (creds.username.isNotBlank() && creds.password.isNotBlank()) {
-            return login(creds.username, creds.password)
-        }
+        // A senha antiga não é mais usada. O login atual é só pelo WebView.
+        settingsRepository.clearLegacyPassword()
 
         return LoginResult.Failure(
             SourceError.AuthRequired,
@@ -284,7 +280,7 @@ class AuthRepository @Inject constructor(
         _loginStatus.value = buildCurrentStatus()
     }
 
-    private fun clearBrowserCookies() {
+    fun clearBrowserCookies() {
         runCatching {
             val manager = android.webkit.CookieManager.getInstance()
             manager.removeAllCookies(null)
