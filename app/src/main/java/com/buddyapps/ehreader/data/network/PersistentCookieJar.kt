@@ -147,8 +147,9 @@ class PersistentCookieJar @Inject constructor(
                         .path("/")
                         .build()
                 }
-                if (url.host.endsWith("exhentai.org")) {
-                    // Propagate ipb_* auth cookies from e-hentai.org if ExHentai needs them
+                if (url.host.endsWith("e-hentai.org") || url.host.endsWith("exhentai.org")) {
+                    // Cookies de login do fórum precisam acompanhar os dois catálogos.
+                    val targetDomain = if (url.host.endsWith("exhentai.org")) "exhentai.org" else "e-hentai.org"
                     val authCookies = cookiesByKey.values.filter {
                         it.name == "ipb_member_id" || it.name == "ipb_pass_hash"
                     }
@@ -156,7 +157,7 @@ class PersistentCookieJar @Inject constructor(
                         val propagated = Cookie.Builder()
                             .name(auth.name)
                             .value(auth.value)
-                            .domain("exhentai.org")
+                            .domain(targetDomain)
                             .path(auth.path)
                         if (auth.expiresAt != SESSION_COOKIE_EXPIRY) propagated.expiresAt(auth.expiresAt)
                         if (auth.secure) propagated.secure()
@@ -257,6 +258,7 @@ class PersistentCookieJar @Inject constructor(
         if (changed || raw != primary) persistToPrefs()
     }
 
+    @Suppress("ApplySharedPref")
     private fun persistToPrefs() {
         val stored = cookiesByKey.values.map { StoredCookie.from(it) }
         val raw = json.encodeToString(stored)
@@ -267,7 +269,8 @@ class PersistentCookieJar @Inject constructor(
             editor.putString(KEY_COOKIES_BACKUP, previous)
         }
         editor.putString(KEY_COOKIES_JSON, raw)
-        editor.apply()
+        // commit() evita perder a sessão se o processo morrer logo após o login.
+        editor.commit()
     }
 
     companion object {

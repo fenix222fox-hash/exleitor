@@ -27,11 +27,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -50,11 +53,13 @@ class GalleryDetailViewModel @Inject constructor(
     private var currentGid: Long = -1L
     private var currentToken: String = ""
     private var currentSite: SourceSite = SourceSite.E_HENTAI
+    private val galleryId = MutableStateFlow(-1L)
 
     fun setGallery(gid: Long, token: String, site: SourceSite) {
         currentGid = gid
         currentToken = token
         currentSite = site
+        galleryId.value = gid
     }
 
     private val _state = MutableStateFlow<UiState<GalleryDetail>>(UiState.Loading)
@@ -64,7 +69,9 @@ class GalleryDetailViewModel @Inject constructor(
     val previewPages: StateFlow<List<GalleryPage>> = _previewPages.asStateFlow()
     private val _lastReadPage = MutableStateFlow(1)
     val lastReadPage: StateFlow<Int> = _lastReadPage.asStateFlow()
-    val download: StateFlow<DownloadedGallery?> = library.observeDownload(currentGid)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val download: StateFlow<DownloadedGallery?> = galleryId
+        .flatMapLatest { gid -> if (gid <= 0L) flowOf(null) else library.observeDownload(gid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val _downloadBytes = MutableStateFlow(0L)
     val downloadBytes: StateFlow<Long> = _downloadBytes.asStateFlow()
@@ -101,7 +108,9 @@ class GalleryDetailViewModel @Inject constructor(
         }
     }
 
-    val isFavorite: StateFlow<Boolean> = library.observeIsFavorite(currentGid)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val isFavorite: StateFlow<Boolean> = galleryId
+        .flatMapLatest { gid -> if (gid <= 0L) flowOf(false) else library.observeIsFavorite(gid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private var loadJob: Job? = null
@@ -126,7 +135,7 @@ class GalleryDetailViewModel @Inject constructor(
     private suspend fun loadPreviewPages() {
         if (!settingsRepository.settings.value.showGalleryPagePreviews) return
         val pages = try {
-            source.pages(currentGid, currentToken, 0).pages
+            source.pages(currentGid, currentToken, 0, currentSite).pages
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {

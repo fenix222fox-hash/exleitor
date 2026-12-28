@@ -162,6 +162,9 @@ class GalleryDownloadWorker @AssistedInject constructor(
                 libraryDao.updateDownloadStatus(gid, DownloadStatus.QUEUED.name, e.message, System.currentTimeMillis())
                 Result.retry()
             }
+        } catch (e: CancellationException) {
+            handleCancellationOrPause(gid)
+            throw e
         } catch (e: Exception) {
             diagnostics.record(DiagnosticOperation.DOWNLOAD, DiagnosticOutcome.ERROR)
             if (isStopped) {
@@ -266,8 +269,9 @@ class GalleryDownloadWorker @AssistedInject constructor(
             // output como se a página estivesse completa; recomeça do offset
             // correto (limitado a uma retomada sem Range em downloadImageToStorage).
             val contentRangeTotal = parseContentRangeTotal(response.header("Content-Range"))
+            val bodyLength = body.contentLength()
             if (response.code == 206 && partial != null && contentRangeTotal != null &&
-                startLength + body.contentLength() < contentRangeTotal) {
+                bodyLength >= 0 && startLength + bodyLength < contentRangeTotal) {
                 throw RetryWithoutRangeException()
             }
             if (body.contentLength() > 0 && startLength + body.contentLength() > MAX_IMAGE_BYTES) {

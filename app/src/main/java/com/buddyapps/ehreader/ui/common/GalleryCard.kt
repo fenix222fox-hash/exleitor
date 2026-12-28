@@ -213,10 +213,10 @@ fun GalleryTile(
         }
 
         GalleryCover(summary, coverModifier, MaterialTheme.shapes.medium)
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 text = summary.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -275,19 +275,6 @@ fun GallerySkeletonCard(grid: Boolean, modifier: Modifier = Modifier) {
             }
         }
     }
-}
-
-@Composable
-private fun String.displayLanguageLabel(): String = when (trim().lowercase(Locale.ROOT)) {
-    "english", "en" -> stringResource(R.string.language_english)
-    "japanese", "ja" -> stringResource(R.string.language_japanese)
-    "portuguese", "pt" -> stringResource(R.string.language_portuguese)
-    "spanish", "es" -> stringResource(R.string.language_spanish)
-    "chinese", "zh" -> stringResource(R.string.language_chinese)
-    "korean", "ko" -> stringResource(R.string.language_korean)
-    "french", "fr" -> stringResource(R.string.language_french)
-    "german", "de" -> stringResource(R.string.language_german)
-    else -> this
 }
 
 @Composable

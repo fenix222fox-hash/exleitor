@@ -90,3 +90,16 @@ fun SourceError.displayMessage(): String = when (this) {
 fun GalleryListLayout.displayLabel(): String = stringResource(
     if (this == GalleryListLayout.EXTENDED) R.string.settings_gallery_layout_extended else R.string.settings_gallery_layout_compact
 )
+
+@Composable
+fun String.displayLanguageLabel(): String = when (trim().lowercase()) {
+    "english", "en" -> stringResource(R.string.language_english)
+    "japanese", "ja" -> stringResource(R.string.language_japanese)
+    "portuguese", "pt" -> stringResource(R.string.language_portuguese)
+    "spanish", "es" -> stringResource(R.string.language_spanish)
+    "chinese", "zh" -> stringResource(R.string.language_chinese)
+    "korean", "ko" -> stringResource(R.string.language_korean)
+    "french", "fr" -> stringResource(R.string.language_french)
+    "german", "de" -> stringResource(R.string.language_german)
+    else -> this
+}

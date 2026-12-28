@@ -15,7 +15,7 @@ import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 
 object NewGalleryNotificationScheduler {
-    fun update(context: Context, enabled: Boolean) {
+    fun update(context: Context, enabled: Boolean, replaceExisting: Boolean = false) {
         val manager = WorkManager.getInstance(context)
         val permissionGranted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (!enabled || !permissionGranted || !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
@@ -28,7 +28,7 @@ object NewGalleryNotificationScheduler {
             .build()
         manager.enqueueUniquePeriodicWork(
             NewGalleryNotificationWorker.UNIQUE_WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
+            if (replaceExisting) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
             request
         )
     }

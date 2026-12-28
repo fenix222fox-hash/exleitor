@@ -4,7 +4,7 @@
 
 <h1 align="center">ExLeitor</h1>
 
-<p align="center">Leitor Android para E-Hentai e ExHentai, desenvolvido com Kotlin, Jetpack Compose e Material 3.</p>
+<p align="center">Leitor Android para E-Hentai e ExHentai, feito com Kotlin, Jetpack Compose e Material 3.</p>
 
 <p align="center">
   <a href="https://github.com/fenix222fox-hash/exleitor/releases/latest"><img src="https://img.shields.io/github/v/release/fenix222fox-hash/exleitor?label=release" alt="Última versão"></a>
@@ -18,7 +18,7 @@
   · <a href="https://github.com/fenix222fox-hash">Perfil do desenvolvedor</a>
 </p>
 
-O ExLeitor permite pesquisar e organizar galerias, ler online ou offline e acompanhar o progresso de leitura. As capturas abaixo têm as capas ocultadas para preservar o conteúdo visual.
+O ExLeitor pesquisa e organiza galerias, lê online ou offline e guarda o progresso de leitura. As capturas abaixo ocultam as capas para preservar o conteúdo visual.
 
 ## Capturas de tela
 
@@ -36,15 +36,16 @@ O ExLeitor permite pesquisar e organizar galerias, ler online ou offline e acomp
 
 ## Recursos
 
-- Busca por galerias, tags e artistas; lista de populares e filtros.
-- Cards compactos ou estendidos com miniaturas e ação rápida de favorito.
+- Busca por galerias, tags e artistas, com lista de populares e filtros.
+- Cards compactos ou em grade, com miniaturas e atalho de favorito.
 - Detalhes da galeria com tags, artistas, tradutores e contagem de páginas.
-- Leitor com zoom, orientação horizontal ou contínua e retomada do progresso salvo.
+- Leitor com zoom, modo horizontal ou contínuo e retomada do progresso.
 - Biblioteca com favoritos, histórico, downloads, filtros e ordenação.
-- Downloads para leitura offline, retomada e exportação CBZ.
-- Login pelo formulário oficial e seleção entre E-Hentai e ExHentai.
-- Preferências para qualidade de imagem, aparência, idioma e armazenamento.
+- Downloads para leitura offline, pausa, retomada e exportação CBZ.
+- Login pelo formulário oficial e escolha entre E-Hentai e ExHentai.
+- Preferências de qualidade de imagem, aparência, idioma e armazenamento.
 - Interface Material 3, tema claro/escuro e cores dinâmicas.
+- Ícone adaptativo com suporte a ícones temáticos.
 
 ## Compilar
 
@@ -54,11 +55,24 @@ Requisitos: JDK 17 e Android SDK com `platforms/android-36`, `build-tools/36.1.0
 ./gradlew assembleDebug
 ```
 
-O APK de desenvolvimento fica em `app/build/outputs/apk/debug/app-debug.apk`. Para gerar um release assinado, configure `keystore.properties` na raiz do projeto e rode `./gradlew assembleRelease`.
+O APK de desenvolvimento fica em `app/build/outputs/apk/debug/app-debug.apk`. Para gerar um release assinado, configure `keystore.properties` na raiz e rode `./gradlew assembleRelease`.
+
+Testes e lint:
+
+```bash
+./gradlew testDebugUnitTest lintDebug
+```
+
+## Estrutura
+
+- `app/src/main/java/com/buddyapps/ehreader/data` — rede, parser, Room, downloads e preferências
+- `app/src/main/java/com/buddyapps/ehreader/domain` — modelos e contrato da fonte
+- `app/src/main/java/com/buddyapps/ehreader/ui` — telas Compose, navegação e tema
+- `docs/` — seletores, correções, capturas e notas de versão
 
 ## Documentação
 
-- [Notas da versão 1.6.1](release-notes-v1.6.1.md)
+- [Notas da versão 1.7.0](docs/releases/release-notes-v1.7.0.md)
 - [Seletores usados no parsing](docs/selectors.md)
 - [Correções das versões anteriores](docs/fixes.md)
 - [Logs de diagnóstico nas versões beta](docs/beta-diagnostics.md)

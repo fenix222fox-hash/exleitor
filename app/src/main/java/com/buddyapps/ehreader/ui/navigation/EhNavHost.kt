@@ -10,6 +10,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -18,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -107,9 +111,10 @@ fun EhReaderRoot(
                             }
                         },
                         icon = {
+                            val selected = destination?.hasRoute<EhRoute.Search>() == true || destination?.hasRoute<EhRoute.SearchWithTag>() == true
                             Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = null
+                                imageVector = if (selected) Icons.Filled.Search else Icons.Outlined.Search,
+                                contentDescription = stringResource(R.string.tab_search)
                             )
                         },
                         label = { Text(stringResource(R.string.tab_search)) },
@@ -125,9 +130,10 @@ fun EhReaderRoot(
                             }
                         },
                         icon = {
+                            val selected = destination?.hasRoute<EhRoute.Popular>() == true
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.TrendingUp,
-                                contentDescription = null
+                                imageVector = if (selected) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Outlined.TrendingUp,
+                                contentDescription = stringResource(R.string.tab_popular)
                             )
                         },
                         label = { Text(stringResource(R.string.tab_popular)) },
@@ -143,9 +149,10 @@ fun EhReaderRoot(
                             }
                         },
                         icon = {
+                            val selected = destination?.hasRoute<EhRoute.Library>() == true
                             Icon(
-                                imageVector = Icons.Filled.Bookmarks,
-                                contentDescription = null
+                                imageVector = if (selected) Icons.Filled.Bookmarks else Icons.Outlined.Bookmarks,
+                                contentDescription = stringResource(R.string.tab_library)
                             )
                         },
                         label = { Text(stringResource(R.string.tab_library)) },
@@ -225,14 +232,27 @@ fun EhNavHost(
             composable<EhRoute.Gallery>(
                 deepLinks = listOf(
                     navDeepLink { uriPattern = "https://e-hentai.org/g/{gid}/{token}/" },
-                    navDeepLink { uriPattern = "https://exhentai.org/g/{gid}/{token}/" }
+                    navDeepLink { uriPattern = "https://e-hentai.org/g/{gid}/{token}" },
+                    navDeepLink { uriPattern = "https://exhentai.org/g/{gid}/{token}/" },
+                    navDeepLink { uriPattern = "https://exhentai.org/g/{gid}/{token}" }
                 )
             ) { entry ->
                 val route = entry.toRoute<EhRoute.Gallery>()
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val resolvedSite = remember(route.gid, route.token, route.sourceSite) {
+                    val data = (context as? android.app.Activity)?.intent?.data
+                    val host = data?.host.orEmpty()
+                    val pathGid = data?.pathSegments?.getOrNull(1)?.toLongOrNull()
+                    when {
+                        pathGid == route.gid && host.contains("exhentai") -> SourceSite.EX_HENTAI
+                        pathGid == route.gid && host.contains("e-hentai") -> SourceSite.E_HENTAI
+                        else -> route.sourceSite
+                    }
+                }
                 GalleryDetailScreen(
                     gid = route.gid,
                     token = route.token,
-                    sourceSite = route.sourceSite,
+                    sourceSite = resolvedSite,
                     onBack = { navController.popBackStack() },
                     onOpenReader = { gid, token, title, startPage, pageCount, site ->
                         navController.navigate(
@@ -246,9 +266,16 @@ fun EhNavHost(
             }
 
             composable<EhRoute.Reader> { entry ->
+                val route = entry.toRoute<EhRoute.Reader>()
                 ReaderScreen(
-                    onBack = { navController.popBackStack() },
-                    offlineOnly = entry.toRoute<EhRoute.Reader>().offlineOnly
+                    gid = route.gid,
+                    token = route.token,
+                    title = route.title,
+                    startPage = route.startPage,
+                    knownPageCount = route.pageCount,
+                    sourceSite = route.sourceSite,
+                    offlineOnly = route.offlineOnly,
+                    onBack = { navController.popBackStack() }
                 )
             }
 

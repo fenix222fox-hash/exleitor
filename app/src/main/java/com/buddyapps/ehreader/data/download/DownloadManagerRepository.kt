@@ -61,8 +61,12 @@ class DownloadManagerRepository @Inject constructor(
     }
 
     suspend fun pauseDownload(gid: Long) {
+        val current = libraryDao.getDownload(gid) ?: return
+        if (current.status == DownloadStatus.COMPLETED.name || current.status == DownloadStatus.FAILED.name) return
         libraryDao.updateDownloadStatus(gid, DownloadStatus.PAUSED.name, null, System.currentTimeMillis())
         awaitCancellation(GalleryDownloadWorker.uniqueWorkName(gid))
+        val after = libraryDao.getDownload(gid)
+        if (after?.status == DownloadStatus.COMPLETED.name) return
     }
 
     suspend fun cancelAndDelete(gid: Long): List<String> {

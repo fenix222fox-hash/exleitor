@@ -85,7 +85,30 @@ class LibraryRepository @Inject constructor(
     }
 
     suspend fun updateProgressOnly(gid: Long, page: Int) {
-        dao.updateReadingProgress(gid, page, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        if (dao.getGallery(gid) == null) {
+            val download = dao.getDownload(gid) ?: return
+            dao.insertGalleryIfMissing(
+                GalleryEntity(
+                    gid = download.gid,
+                    token = download.token,
+                    title = download.title,
+                    subtitle = "",
+                    coverUrl = download.coverUrl,
+                    category = download.category,
+                    uploader = "",
+                    rating = 0f,
+                    pageCount = download.pageCount,
+                    postedAt = "",
+                    language = "",
+                    fileSize = "",
+                    sourceSite = download.sourceSite,
+                    lastReadPage = page,
+                    lastReadAt = now
+                )
+            )
+        }
+        dao.updateReadingProgress(gid, page, now)
     }
 
     suspend fun removeFavorite(gid: Long) {
@@ -384,9 +407,25 @@ class LibraryRepository @Inject constructor(
         val pages = dao.getDownloadedPages(gid)
             .filter { isDownloadedPageAvailable(it.localPath) }
             .sortedBy { it.pageNumber }
-        val gallery = dao.getGallery(gid)
-            ?: throw IllegalStateException("Galeria não encontrada na biblioteca")
-        val expected = dao.getDownload(gid)?.pageCount?.takeIf { it > 0 }
+        val download = dao.getDownload(gid)
+        val gallery = dao.getGallery(gid) ?: download?.let {
+            GalleryEntity(
+                gid = it.gid,
+                token = it.token,
+                title = it.title,
+                subtitle = "",
+                coverUrl = it.coverUrl,
+                category = it.category,
+                uploader = "",
+                rating = 0f,
+                pageCount = it.pageCount,
+                postedAt = "",
+                language = "",
+                fileSize = "",
+                sourceSite = it.sourceSite
+            )
+        } ?: throw IllegalStateException("Galeria não encontrada na biblioteca")
+        val expected = download?.pageCount?.takeIf { it > 0 }
             ?: gallery.pageCount
         // Recusa export incompleto em vez de renumerar páginas faltantes
         // como se o CBZ estivesse completo.
@@ -420,7 +459,7 @@ class LibraryRepository @Inject constructor(
             for (page in pages) {
                 val ext = page.localPath.substringAfterLast('.', "")
                     .substringBefore('?').takeIf { it.isNotBlank() && it.length <= 5 } ?: "jpg"
-                zipOutput.putNextEntry(ZipEntry(String.format("%04d.%s", page.pageNumber, ext)))
+                zipOutput.putNextEntry(ZipEntry(String.format(java.util.Locale.US, "%04d.%s", page.pageNumber, ext)))
                 val input = if (page.localPath.startsWith("content://")) {
                     context.contentResolver.openInputStream(Uri.parse(page.localPath))
                         ?: throw IllegalStateException("Página ${page.pageNumber} indisponível")
@@ -459,7 +498,9 @@ class LibraryRepository @Inject constructor(
         add("Language", gallery.language)
         add("Summary", gallery.subtitle)
         add("PageCount", gallery.pageCount.toString())
-        add("Web", gallery.coverUrl)
+        val siteHost = runCatching { SourceSite.valueOf(download?.sourceSite ?: gallery.sourceSite).host }
+            .getOrDefault(SourceSite.E_HENTAI.host)
+        add("Web", "https://$siteHost/g/${gallery.gid}/${gallery.token}/")
 
         val writer = javax.xml.transform.TransformerFactory.newInstance().newTransformer()
         val source = javax.xml.transform.dom.DOMSource(doc)

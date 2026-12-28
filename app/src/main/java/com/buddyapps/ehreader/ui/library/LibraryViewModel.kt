@@ -144,7 +144,7 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val output = context.contentResolver.openOutputStream(uri, "wt")
-                    ?: throw IllegalStateException("Não foi possível abrir o destino")
+                    ?: throw IllegalStateException(context.getString(R.string.library_export_open_failed))
                 output.use { library.exportToCbz(gid, it) }
                 _messages.tryEmit(R.string.msg_cbz_exported)
             } catch (e: CancellationException) {

@@ -5,14 +5,22 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+*.apk
+*.aab
+*.ap_
 .idea/
 *.iml
 .DS_Store
 captures/
 .cxx/
+.externalNativeBuild/
 
 # Repomix (gerado localmente)
 repomix-output.xml
 
 # Kotlin/Native caches gerados localmente
 .kotlin/
+
+# Android Studio / lint
+*.hprof
+lint-results*.xml

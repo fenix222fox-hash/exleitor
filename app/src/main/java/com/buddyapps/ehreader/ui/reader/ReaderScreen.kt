@@ -69,11 +69,20 @@ import com.buddyapps.ehreader.ui.common.displayMessage
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderScreen(
+    gid: Long,
+    token: String,
+    title: String,
+    startPage: Int,
+    knownPageCount: Int,
+    sourceSite: com.buddyapps.ehreader.domain.model.SourceSite,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     offlineOnly: Boolean = false,
     viewModel: ReaderViewModel = hiltViewModel()
 ) {
+    LaunchedEffect(gid, token, title, startPage, knownPageCount, sourceSite, offlineOnly) {
+        viewModel.bind(gid, token, title, startPage, knownPageCount, sourceSite, offlineOnly)
+    }
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
     val hostView = LocalView.current
@@ -140,7 +149,7 @@ fun ReaderScreen(
             while (true) {
                 kotlinx.coroutines.delay(appSettings.autoScrollSeconds * 1000L)
                 val next = listState.firstVisibleItemIndex + 1
-                if (next >= ui.pages.size) break
+                if (next >= pageCount) break
                 listState.animateScrollToItem(next)
             }
         }
@@ -276,10 +285,11 @@ fun ReaderScreen(
             }
 
             if (controlsVisible) Surface(
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 3.dp
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(

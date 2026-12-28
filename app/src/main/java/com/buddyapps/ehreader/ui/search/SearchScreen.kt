@@ -65,6 +65,7 @@ import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.ui.common.RetryFooter
 import com.buddyapps.ehreader.ui.common.UiStateContent
 import com.buddyapps.ehreader.ui.common.displayLabel
+import com.buddyapps.ehreader.ui.common.displayLanguageLabel
 import com.buddyapps.ehreader.ui.common.displayMessage
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
@@ -81,10 +82,7 @@ fun SearchScreen(
     val query by viewModel.query.collectAsStateWithLifecycle()
 
     LaunchedEffect(initialQuery) {
-        if (initialQuery.isNotBlank()) {
-            viewModel.onQueryChange(initialQuery)
-            viewModel.submit()
-        }
+        viewModel.start(initialQuery)
     }
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val translatedOnly by viewModel.translatedOnly.collectAsStateWithLifecycle()
@@ -122,7 +120,12 @@ fun SearchScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = { },
+                title = {
+                    Text(
+                        text = stringResource(R.string.search_title),
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                },
                 actions = {
                     IconButton(
                         onClick = onSettings,
@@ -287,13 +290,14 @@ fun SearchScreen(
 
             val hasActiveFilters = query.isNotBlank() || categories.isNotEmpty() || translatedOnly || language != null || minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank() || publishedFrom.isNotBlank() || publishedTo.isNotBlank()
             if (hasActiveFilters) {
+                val clearFilterCd = stringResource(R.string.cd_clear_filter)
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (query.isNotBlank()) item { FilterChip(true, onClick = { viewModel.clearQuery() }, label = { Text(query) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
-                    if (translatedOnly) item { FilterChip(true, onClick = { viewModel.setTranslatedOnly(false) }, label = { Text(stringResource(R.string.filter_translated)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
-                    if (language != null) item { FilterChip(true, onClick = { viewModel.setLanguage(null) }, label = { Text(language.orEmpty()) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
-                    if (publishedFrom.isNotBlank() || publishedTo.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setPublishedPeriod("", ""); viewModel.applyAdvancedFilters() }, label = { Text("${publishedFrom.ifBlank { "…" }} – ${publishedTo.ifBlank { "…" }}") }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
-                    if (minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setAdvancedFilters("", "", ""); viewModel.applyAdvancedFilters() }, label = { Text(stringResource(R.string.search_advanced_filters_active)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
-                    categories.forEach { category -> item { FilterChip(true, onClick = { viewModel.toggleCategory(category) }, label = { Text(category.displayLabel()) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) } }
+                    if (query.isNotBlank()) item { FilterChip(true, onClick = { viewModel.clearQuery() }, label = { Text(query) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
+                    if (translatedOnly) item { FilterChip(true, onClick = { viewModel.setTranslatedOnly(false) }, label = { Text(stringResource(R.string.filter_translated)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
+                    if (language != null) item { FilterChip(true, onClick = { viewModel.setLanguage(null) }, label = { Text(language.orEmpty().displayLanguageLabel()) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
+                    if (publishedFrom.isNotBlank() || publishedTo.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setPublishedPeriod("", ""); viewModel.applyAdvancedFilters() }, label = { Text("${publishedFrom.ifBlank { "…" }} – ${publishedTo.ifBlank { "…" }}") }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
+                    if (minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setAdvancedFilters("", "", ""); viewModel.applyAdvancedFilters() }, label = { Text(stringResource(R.string.search_advanced_filters_active)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
+                    categories.forEach { category -> item { FilterChip(true, onClick = { viewModel.toggleCategory(category) }, label = { Text(category.displayLabel()) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) } }
                     item { TextButton(onClick = viewModel::clearAllFilters) { Text(stringResource(R.string.search_clear_all)) } }
                 }
             }

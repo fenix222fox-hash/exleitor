@@ -139,7 +139,7 @@ fun LibraryScreen(
         val links = when (selectedTab) {
             0 -> ui.favorites.map { it.gallery }.filter { it.gid in selected }.map { "${it.title}\nhttps://${it.sourceSite.host}/g/${it.gid}/${it.token}/" }
             1 -> ui.history.map { it.gallery }.filter { it.gid in selected }.map { "${it.title}\nhttps://${it.sourceSite.host}/g/${it.gid}/${it.token}/" }
-            else -> ui.downloads.filter { it.gid in selected }.map { "${it.title}\nhttps://e-hentai.org/g/${it.gid}/${it.token}/" }
+            else -> ui.downloads.filter { it.gid in selected }.map { "${it.title}\nhttps://${it.sourceSite.host}/g/${it.gid}/${it.token}/" }
         }
         if (links.isEmpty()) return
         val text = links.joinToString("\n")

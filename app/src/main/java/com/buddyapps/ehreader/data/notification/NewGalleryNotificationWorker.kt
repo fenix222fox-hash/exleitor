@@ -56,7 +56,7 @@ class NewGalleryNotificationWorker @AssistedInject constructor(
             val newItems = latest.filter { it.gid !in previous }
             val notified = newItems.take(MAX_NOTICE_ITEMS)
             if (notified.isNotEmpty() && showNotification(notified.size, notified.first().title)) {
-                val tracked = (previous + notified.map { it.gid }).toList().takeLast(MAX_TRACKED * 5)
+                val tracked = (previous + latest.map { it.gid }).toList().takeLast(MAX_TRACKED * 5)
                 prefs.edit().putString(KEY_SEEN, JSONArray(tracked).toString()).apply()
             }
             Result.success()

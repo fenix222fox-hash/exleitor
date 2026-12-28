@@ -104,8 +104,9 @@ class SearchViewModel @Inject constructor(
         onRetry = { load(refresh = true) }
     )
 
+    private var started = false
+
     init {
-        load(refresh = true)
         viewModelScope.launch {
             settings.settings
                 .map { it.sourceSite to it.galleryListLayout }
@@ -113,6 +114,13 @@ class SearchViewModel @Inject constructor(
                 .drop(1)
                 .collect { load(refresh = true) }
         }
+    }
+
+    fun start(initialQuery: String = "") {
+        if (started) return
+        started = true
+        if (initialQuery.isNotBlank()) _query.value = initialQuery
+        load(refresh = true)
     }
 
     fun onQueryChange(value: String) {

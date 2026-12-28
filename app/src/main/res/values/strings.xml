@@ -74,6 +74,14 @@
     <string name="reader_retry_image">Tentar novamente</string>
     <string name="reader_page_indicator">Página %1$d de %2$d</string>
     <string name="reader_empty">Esta galeria ainda não tem páginas disponíveis.</string>
+    <string name="reader_offline_pages_missing">Algumas páginas baixadas não estão disponíveis neste dispositivo.</string>
+    <string name="cd_clear_filter">Remover filtro</string>
+    <string name="settings_backup_create_failed">Não foi possível criar o arquivo de backup</string>
+    <string name="settings_backup_read_failed">Não foi possível ler o arquivo de backup</string>
+    <string name="settings_backup_version_unsupported">Versão de backup não compatível</string>
+    <string name="settings_diagnostics_write_failed">Não foi possível gravar o arquivo de logs</string>
+    <string name="library_export_open_failed">Não foi possível abrir o destino</string>
+    <string name="search_title">ExLeitor</string>
     <string name="reader_page_not_downloaded">Página não baixada</string>
     <string name="reader_back_to_downloads">Voltar aos downloads</string>
     <string name="reading_horizontal">Horizontal</string>

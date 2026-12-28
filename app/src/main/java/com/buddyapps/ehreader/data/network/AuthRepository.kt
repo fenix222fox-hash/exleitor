@@ -124,7 +124,6 @@ class AuthRepository @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SourceException) {
-                if (e.error is SourceError.RateLimited || e.error is SourceError.Blocked) throw e
                 hasExHentaiAccess = false
             } catch (_: Exception) {
                 hasExHentaiAccess = false
@@ -195,7 +194,6 @@ class AuthRepository @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SourceException) {
-                if (e.error is SourceError.RateLimited || e.error is SourceError.Blocked) throw e
                 hasExAccess = false
             } catch (_: Exception) {
                 hasExAccess = false
@@ -260,9 +258,14 @@ class AuthRepository @Inject constructor(
             return LoginResult.Success(buildCurrentStatus())
         }
 
-        // Tem credenciais salvas? Faz login de verdade (renewSession só visita a
-        // home e não recria cookies expirados). Falha transitória preserva as
-        // credenciais; login() só as apaga se o servidor recusar a senha.
+        // Sessão do WebView não guarda senha. Tenta renovar visitando o site
+        // antes de pedir login de novo.
+        if (renewSession()) {
+            return LoginResult.Success(buildCurrentStatus())
+        }
+
+        // Tem credenciais salvas? Faz login de verdade. Falha transitória
+        // preserva as credenciais; login() só as apaga se o servidor recusar a senha.
         val creds = settingsRepository.getCredentials()
         if (creds.username.isNotBlank() && creds.password.isNotBlank()) {
             return login(creds.username, creds.password)
@@ -277,7 +280,16 @@ class AuthRepository @Inject constructor(
     fun logout() {
         cookieJar.clearAuthCookies()
         settingsRepository.clearCredentials()
+        clearBrowserCookies()
         _loginStatus.value = buildCurrentStatus()
+    }
+
+    private fun clearBrowserCookies() {
+        runCatching {
+            val manager = android.webkit.CookieManager.getInstance()
+            manager.removeAllCookies(null)
+            manager.flush()
+        }
     }
 
     private fun buildCurrentStatus(): LoginStatus {

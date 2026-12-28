@@ -37,6 +37,7 @@ enum class EhCategory(
 }
 
 @Serializable
+@androidx.annotation.Keep
 enum class SourceSite(val baseUrl: String, val host: String) {
     E_HENTAI("https://e-hentai.org", "e-hentai.org"),
     EX_HENTAI("https://exhentai.org", "exhentai.org")

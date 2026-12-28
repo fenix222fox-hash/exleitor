@@ -160,7 +160,7 @@ class SettingsViewModel @Inject constructor(
     fun setNotifyFailure(value: Boolean) = updateSetting { settingsRepository.updateNotifyFailure(value) }
     fun setNotifyUpdates(value: Boolean) = updateSetting {
         settingsRepository.updateNotifyUpdates(value)
-        NewGalleryNotificationScheduler.update(context, value)
+        NewGalleryNotificationScheduler.update(context, value, replaceExisting = true)
     }
     fun setInterfaceLanguage(value: String) = updateSetting { settingsRepository.updateInterfaceLanguage(value) }
     fun setDiskCacheSizeMb(value: Int) = updateSetting { settingsRepository.updateDiskCacheSizeMb(value) }
@@ -207,7 +207,7 @@ class SettingsViewModel @Inject constructor(
                 }
                 val payload = JSONObject().put("formatVersion", 1).put("createdAt", System.currentTimeMillis()).put("galleries", galleries).put("settings", config)
                 context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(payload.toString(2)) }
-                    ?: error("Não foi possível criar o arquivo de backup")
+                    ?: error(context.getString(R.string.settings_backup_create_failed))
                 diagnostics.record(DiagnosticOperation.BACKUP, DiagnosticOutcome.SUCCESS)
                 _message.value = R.string.settings_backup_saved
             }.onFailure { diagnostics.record(DiagnosticOperation.BACKUP, DiagnosticOutcome.ERROR); _loginError.value = it.message }
@@ -219,7 +219,7 @@ class SettingsViewModel @Inject constructor(
             runCatching {
                 diagnostics.record(DiagnosticOperation.DIAGNOSTIC_EXPORT, DiagnosticOutcome.START)
                 context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(diagnostics.exportText()) }
-                    ?: error("Não foi possível gravar o arquivo de logs")
+                    ?: error(context.getString(R.string.settings_diagnostics_write_failed))
                 val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(android.content.Intent.EXTRA_STREAM, uri)
@@ -236,9 +236,9 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                    ?: error("Não foi possível ler o arquivo de backup")
+                    ?: error(context.getString(R.string.settings_backup_read_failed))
                 val payload = JSONObject(raw)
-                require(payload.optInt("formatVersion") == 1) { "Versão de backup não compatível" }
+                require(payload.optInt("formatVersion") == 1) { context.getString(R.string.settings_backup_version_unsupported) }
                 val rows = payload.optJSONArray("galleries") ?: JSONArray()
                 var rejectedRows = 0
                 val entities = buildList {

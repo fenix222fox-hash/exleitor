@@ -127,9 +127,12 @@ class RequestCoordinator @Inject constructor(
                     if (request.url.host in expectedHosts && finalUrl.host !in expectedHosts) {
                         throw SourceException(SourceError.Unknown("Redirecionamento para domínio inesperado"))
                     }
-                    if (finalUrl.encodedPath.contains("captcha", ignoreCase = true) ||
-                        finalUrl.encodedPath.contains("login", ignoreCase = true) && !request.url.encodedPath.contains("login", ignoreCase = true) ||
-                        finalUrl.encodedQuery.orEmpty().contains("act=Login", ignoreCase = true)) {
+                    val requestedLogin = request.url.encodedPath.contains("login", ignoreCase = true) ||
+                        request.url.encodedQuery.orEmpty().contains("act=Login", ignoreCase = true)
+                    val redirectedToChallenge = finalUrl.encodedPath.contains("captcha", ignoreCase = true) ||
+                        (!requestedLogin && finalUrl.encodedPath.contains("login", ignoreCase = true)) ||
+                        (!requestedLogin && finalUrl.encodedQuery.orEmpty().contains("act=Login", ignoreCase = true))
+                    if (redirectedToChallenge) {
                         throw SourceException(SourceError.AuthRequired, "Redirecionado para login ou verificação")
                     }
                     val body = response.body
