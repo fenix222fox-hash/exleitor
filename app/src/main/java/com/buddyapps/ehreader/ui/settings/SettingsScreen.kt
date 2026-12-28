@@ -43,7 +43,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -65,7 +67,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -84,6 +99,7 @@ import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.domain.model.ThemeFlavor
 import com.buddyapps.ehreader.domain.model.ThemeMode
 import com.buddyapps.ehreader.ui.common.AccentSegmentedChoice
+import com.buddyapps.ehreader.ui.common.AccentSlider
 import com.buddyapps.ehreader.ui.common.displayLabel
 
 private enum class SettingsSection { HOME, ACCOUNT, CATALOG, APPEARANCE, READER, DOWNLOADS, ABOUT }
@@ -126,6 +142,9 @@ fun SettingsScreen(
     val availableBytes by viewModel.availableBytes.collectAsStateWithLifecycle()
     val sessionExpiration by viewModel.sessionExpiration.collectAsStateWithLifecycle()
     var languageDialog by remember { mutableStateOf(false) }
+    var confirmClearOld by remember { mutableStateOf(false) }
+    var confirmClearCache by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { viewModel.refreshStorage() }
 
@@ -176,10 +195,15 @@ fun SettingsScreen(
                     item {
                         SettingsGroup {
                             SettingsNavRow(Icons.Filled.Person, R.string.settings_login_title, if (loginStatus.isLoggedIn) R.string.settings_login_state_yes else R.string.settings_login_state_no) { section = SettingsSection.ACCOUNT }
+                            SettingsDivider()
                             SettingsNavRow(Icons.Filled.Category, R.string.settings_catalog_title, R.string.settings_catalog_subtitle) { section = SettingsSection.CATALOG }
+                            SettingsDivider()
                             SettingsNavRow(Icons.Filled.Palette, R.string.settings_mode_title, R.string.settings_appearance_subtitle) { section = SettingsSection.APPEARANCE }
+                            SettingsDivider()
                             SettingsNavRow(Icons.AutoMirrored.Filled.MenuBook, R.string.settings_reading_title, R.string.settings_reader_subtitle) { section = SettingsSection.READER }
+                            SettingsDivider()
                             SettingsNavRow(Icons.Filled.Storage, R.string.settings_category_downloads, R.string.settings_downloads_subtitle) { section = SettingsSection.DOWNLOADS }
+                            SettingsDivider()
                             SettingsNavRow(Icons.Filled.Info, R.string.settings_about_title, R.string.settings_about_subtitle) { section = SettingsSection.ABOUT }
                         }
                     }
@@ -261,43 +285,75 @@ fun SettingsScreen(
                                 )
                             },
                             trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                            modifier = Modifier.clickable { languageDialog = true }
+                            modifier = Modifier.clickable { languageDialog = true },
+                            colors = settingsRowColors()
                         )
                     }
                 }
                 SettingsSection.READER -> item {
                     SettingsGroup {
                         SectionLabel(stringResource(R.string.settings_quality_title))
-                        AccentSegmentedChoice(ImageQuality.entries, settings.imageQuality, viewModel::setImageQuality, { it.displayLabel() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                        AccentSegmentedChoice(
+                            ImageQuality.entries,
+                            settings.imageQuality,
+                            viewModel::setImageQuality,
+                            { quality ->
+                                if (quality == ImageQuality.DATA_SAVER) stringResource(R.string.quality_data_saver_short) else quality.displayLabel()
+                            },
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                        )
                         SectionLabel(stringResource(R.string.settings_reading_mode_title))
                         AccentSegmentedChoice(ReadingMode.entries, settings.readingMode, viewModel::setReadingMode, { it.displayLabel() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
                         SettingSwitch(R.string.settings_gallery_previews, settings.showGalleryPagePreviews, viewModel::setShowGalleryPagePreviews)
+                        SettingSwitch(R.string.settings_brightness_use_system, settings.readerBrightness < 0f) { useSystem ->
+                            viewModel.setReaderBrightness(if (useSystem) -1f else 0.6f)
+                        }
                         SliderBlock(
-                            label = if (settings.readerBrightness == -1f) stringResource(R.string.settings_brightness_system) else stringResource(R.string.settings_brightness_value, (settings.readerBrightness * 100).toInt()),
-                            value = settings.readerBrightness,
-                            range = -1f..1f,
+                            label = stringResource(R.string.settings_brightness_value, ((if (settings.readerBrightness < 0f) 0.6f else settings.readerBrightness) * 100).toInt()),
+                            value = if (settings.readerBrightness < 0f) 0.6f else settings.readerBrightness,
+                            range = 0.05f..1f,
+                            enabled = settings.readerBrightness >= 0f,
                             onChange = viewModel::setReaderBrightness
                         )
                         SliderBlock(stringResource(R.string.settings_saturation, settings.imageSaturation), settings.imageSaturation, 0f..2f, viewModel::setImageSaturation)
                         SliderBlock(stringResource(R.string.settings_contrast, settings.imageContrast), settings.imageContrast, 0.5f..1.5f, viewModel::setImageContrast)
-                        SliderBlock(stringResource(R.string.settings_autoscroll, settings.autoScrollSeconds), settings.autoScrollSeconds.toFloat(), 0f..60f, { viewModel.setAutoScrollSeconds(it.toInt()) }, steps = 11)
+                        SliderBlock(
+                            label = if (settings.autoScrollSeconds == 0) stringResource(R.string.settings_autoscroll_off) else stringResource(R.string.settings_autoscroll, settings.autoScrollSeconds),
+                            value = settings.autoScrollSeconds.toFloat(),
+                            range = 0f..60f,
+                            onChange = { viewModel.setAutoScrollSeconds(it.toInt()) },
+                            steps = 11
+                        )
                         SettingSwitch(R.string.settings_rotation_lock, settings.lockRotation, viewModel::setRotationLock)
                         SectionLabel(stringResource(R.string.settings_disk_cache_title))
-                        SliderBlock(stringResource(R.string.settings_disk_cache_desc, settings.diskCacheSizeMb), settings.diskCacheSizeMb.toFloat(), 64f..2048f, { viewModel.setDiskCacheSizeMb(it.toInt()) }, steps = 31)
+                        val cacheChoices = listOf(128, 256, 512, 1024)
+                        val selectedCache = cacheChoices.minBy { kotlin.math.abs(it - settings.diskCacheSizeMb) }
+                        AccentSegmentedChoice(
+                            options = cacheChoices,
+                            selected = selectedCache,
+                            onSelect = viewModel::setDiskCacheSizeMb,
+                            label = { mb -> if (mb >= 1024) stringResource(R.string.settings_cache_1gb) else stringResource(R.string.settings_cache_mb, mb) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                        )
                     }
                 }
                 SettingsSection.DOWNLOADS -> {
                     item {
                         SettingsGroup {
-                            SectionLabel(stringResource(R.string.settings_download_folder_title))
-                            Supporting(stringResource(if (customDownloadFolder.isNullOrBlank()) R.string.settings_download_folder_default else R.string.settings_download_folder_custom))
-                            Button(onClick = { folderPicker.launch(null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
-                                Text(stringResource(R.string.settings_download_folder_choose))
-                            }
+                            ActionRow(
+                                icon = Icons.Filled.FolderOpen,
+                                title = stringResource(R.string.settings_download_folder_choose),
+                                subtitle = stringResource(if (customDownloadFolder.isNullOrBlank()) R.string.settings_download_folder_default else R.string.settings_download_folder_custom),
+                                onClick = { folderPicker.launch(null) }
+                            )
                             if (!customDownloadFolder.isNullOrBlank()) {
-                                OutlinedButton(onClick = { viewModel.setCustomDownloadFolder(null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
-                                    Text(stringResource(R.string.settings_download_folder_reset))
-                                }
+                                SettingsDivider()
+                                ActionRow(
+                                    icon = Icons.Filled.FolderOpen,
+                                    title = stringResource(R.string.settings_download_folder_reset),
+                                    subtitle = stringResource(R.string.settings_download_folder_default),
+                                    onClick = { viewModel.setCustomDownloadFolder(null) }
+                                )
                             }
                         }
                     }
@@ -309,12 +365,20 @@ fun SettingsScreen(
                             if (availableBytes < 512L * 1024L * 1024L) {
                                 Text(stringResource(R.string.settings_storage_low), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
                             }
-                            OutlinedButton(onClick = viewModel::clearOldDownloads, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
-                                Text(stringResource(R.string.settings_storage_clear_old))
-                            }
-                            OutlinedButton(onClick = viewModel::clearImageCache, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
-                                Text(stringResource(R.string.settings_cache_clear))
-                            }
+                            SettingsDivider()
+                            ActionRow(
+                                icon = Icons.Filled.DeleteSweep,
+                                title = stringResource(R.string.settings_storage_clear_old),
+                                subtitle = stringResource(R.string.settings_storage_clear_old_desc),
+                                onClick = { confirmClearOld = true }
+                            )
+                            SettingsDivider()
+                            ActionRow(
+                                icon = Icons.Filled.CleaningServices,
+                                title = stringResource(R.string.settings_cache_clear),
+                                subtitle = stringResource(R.string.settings_cache_clear_desc),
+                                onClick = { confirmClearCache = true }
+                            )
                         }
                     }
                     item {
@@ -334,12 +398,19 @@ fun SettingsScreen(
                         SettingsGroup {
                             SectionLabel(stringResource(R.string.settings_backup_title))
                             Supporting(stringResource(R.string.settings_backup_desc))
-                            Button(onClick = { exportPicker.launch("exleitor-backup.json") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
-                                Text(stringResource(R.string.settings_backup_export))
-                            }
-                            OutlinedButton(onClick = { importPicker.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
-                                Text(stringResource(R.string.settings_backup_import))
-                            }
+                            ActionRow(
+                                icon = Icons.Filled.Save,
+                                title = stringResource(R.string.settings_backup_export),
+                                subtitle = stringResource(R.string.settings_backup_export_desc),
+                                onClick = { exportPicker.launch("exleitor-backup.json") }
+                            )
+                            SettingsDivider()
+                            ActionRow(
+                                icon = Icons.Filled.Restore,
+                                title = stringResource(R.string.settings_backup_import),
+                                subtitle = stringResource(R.string.settings_backup_import_desc),
+                                onClick = { confirmRestore = true }
+                            )
                         }
                     }
                     if (BuildConfig.BETA_DIAGNOSTICS) {
@@ -356,15 +427,63 @@ fun SettingsScreen(
                 }
                 SettingsSection.ABOUT -> item {
                     SettingsGroup {
-                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                        Text(stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp))
-                        Supporting(stringResource(R.string.settings_about_description))
-                        AboutLinkCard(stringResource(R.string.settings_about_project), PROJECT_GITHUB_URL) { openExternalLink(context, PROJECT_GITHUB_URL) }
-                        AboutLinkCard(stringResource(R.string.settings_about_profile), PROFILE_GITHUB_URL) { openExternalLink(context, PROFILE_GITHUB_URL) }
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(R.mipmap.ic_launcher),
+                                contentDescription = stringResource(R.string.app_name),
+                                modifier = Modifier.size(64.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Column {
+                                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+                                Text(stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                Text(stringResource(R.string.settings_about_description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        SettingsDivider()
+                        AboutLinkCard(Icons.Filled.Info, stringResource(R.string.settings_about_code), stringResource(R.string.settings_about_code_desc)) { openExternalLink(context, PROJECT_GITHUB_URL) }
+                        SettingsDivider()
+                        AboutLinkCard(Icons.Filled.Person, stringResource(R.string.settings_about_developer), stringResource(R.string.settings_about_developer_desc)) { openExternalLink(context, PROFILE_GITHUB_URL) }
+                        SettingsDivider()
+                        AboutLinkCard(Icons.Filled.Gavel, stringResource(R.string.settings_about_license), "Apache-2.0") { openExternalLink(context, LICENSE_URL) }
+                        SettingsDivider()
+                        AboutLinkCard(Icons.Filled.NewReleases, stringResource(R.string.settings_about_changelog), stringResource(R.string.settings_about_changelog_desc)) { openExternalLink(context, RELEASES_URL) }
                     }
                 }
             }
         }
+    }
+
+    if (confirmClearOld) {
+        ConfirmDialog(
+            title = stringResource(R.string.settings_storage_clear_old),
+            message = stringResource(R.string.settings_confirm_clear_old),
+            onConfirm = { confirmClearOld = false; viewModel.clearOldDownloads() },
+            onDismiss = { confirmClearOld = false }
+        )
+    }
+    if (confirmClearCache) {
+        ConfirmDialog(
+            title = stringResource(R.string.settings_cache_clear),
+            message = stringResource(R.string.settings_confirm_clear_cache),
+            onConfirm = { confirmClearCache = false; viewModel.clearImageCache() },
+            onDismiss = { confirmClearCache = false }
+        )
+    }
+    if (confirmRestore) {
+        ConfirmDialog(
+            title = stringResource(R.string.settings_backup_import),
+            message = stringResource(R.string.settings_confirm_restore),
+            onConfirm = {
+                confirmRestore = false
+                importPicker.launch(arrayOf("application/json", "text/*"))
+            },
+            onDismiss = { confirmRestore = false }
+        )
     }
 
     if (languageDialog) {
@@ -425,6 +544,8 @@ fun SettingsScreen(
 
 private const val PROJECT_GITHUB_URL = "https://github.com/fenix222fox-hash/exleitor"
 private const val PROFILE_GITHUB_URL = "https://github.com/fenix222fox-hash"
+private const val LICENSE_URL = "https://github.com/fenix222fox-hash/exleitor/blob/main/LICENSE"
+private const val RELEASES_URL = "https://github.com/fenix222fox-hash/exleitor/releases"
 
 private fun openExternalLink(context: android.content.Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -437,7 +558,7 @@ private fun SettingsGroup(content: @Composable () -> Unit) {
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             content()
         }
     }
@@ -450,7 +571,28 @@ private fun SettingsNavRow(icon: ImageVector, title: Int, subtitle: Int, onClick
         supportingContent = { Text(stringResource(subtitle)) },
         leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-        modifier = Modifier.clickable(onClick = onClick)
+        modifier = Modifier.clickable(onClick = onClick),
+        colors = settingsRowColors()
+    )
+}
+
+@Composable
+private fun settingsRowColors() = ListItemDefaults.colors(containerColor = Color.Transparent)
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+private fun ActionRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(subtitle) },
+        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+        modifier = Modifier.clickable(onClick = onClick),
+        colors = settingsRowColors()
     )
 }
 
@@ -486,14 +628,18 @@ private fun Supporting(text: String) {
 
 @Composable
 private fun SettingSwitch(label: Int, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    ListItem(headlineContent = { Text(stringResource(label)) }, trailingContent = { Switch(checked = checked, onCheckedChange = onChecked) })
+    ListItem(
+        headlineContent = { Text(stringResource(label)) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = onChecked) },
+        colors = settingsRowColors()
+    )
 }
 
 @Composable
-private fun SliderBlock(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, steps: Int = 0) {
+private fun SliderBlock(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, steps: Int = 0, enabled: Boolean = true) {
     Column(Modifier.padding(horizontal = 16.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Slider(value = value, onValueChange = onChange, valueRange = range, steps = steps)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+        AccentSlider(value = value, onValueChange = onChange, valueRange = range, steps = steps, enabled = enabled)
     }
 }
 
@@ -513,11 +659,24 @@ private fun <T> RadioChoice(values: List<T>, selected: T, onSelect: (T) -> Unit,
 }
 
 @Composable
-private fun AboutLinkCard(title: String, url: String, onClick: () -> Unit) {
+private fun ConfirmDialog(title: String, message: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.settings_confirm_action)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cd_close)) } }
+    )
+}
+
+@Composable
+private fun AboutLinkCard(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(title) },
-        supportingContent = { Text(url, color = MaterialTheme.colorScheme.primary) },
-        trailingContent = { Icon(Icons.Filled.OpenInBrowser, contentDescription = null) },
-        modifier = Modifier.clickable(onClick = onClick)
+        supportingContent = { Text(subtitle) },
+        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.cd_open_browser)) },
+        modifier = Modifier.clickable(onClick = onClick),
+        colors = settingsRowColors()
     )
 }

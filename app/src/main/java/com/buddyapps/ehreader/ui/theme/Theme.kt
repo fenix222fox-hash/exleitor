@@ -23,7 +23,6 @@ import com.buddyapps.ehreader.domain.model.ThemeMode
 
 private val Ink = Color(0xFF1B1464)
 private val Violet = Color(0xFF6C4DFF)
-private val Cyan = Color(0xFF2EC5FF)
 private val Paper = Color(0xFFF6F4FF)
 private val Night = Color(0xFF0E0B1A)
 
@@ -32,10 +31,10 @@ private val LightColors = lightColorScheme(
     onPrimary = Color.White,
     primaryContainer = Color(0xFFE6DEFF),
     onPrimaryContainer = Color(0xFF22005D),
-    secondary = Color(0xFF006687),
+    secondary = Color(0xFF5B4B8A),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFC2E8FF),
-    onSecondaryContainer = Color(0xFF001E2B),
+    secondaryContainer = Color(0xFFE6DEFF),
+    onSecondaryContainer = Color(0xFF22005D),
     tertiary = Color(0xFF8B4D9B),
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFF8D8FF),
@@ -64,10 +63,10 @@ private val DarkColors = darkColorScheme(
     onPrimary = Color(0xFF32008F),
     primaryContainer = Color(0xFF4A2BC7),
     onPrimaryContainer = Color(0xFFE6DEFF),
-    secondary = Cyan,
-    onSecondary = Color(0xFF003547),
-    secondaryContainer = Color(0xFF004D66),
-    onSecondaryContainer = Color(0xFFC2E8FF),
+    secondary = Color(0xFFCBC2DB),
+    onSecondary = Color(0xFF332D41),
+    secondaryContainer = Color(0xFF4A4458),
+    onSecondaryContainer = Color(0xFFE8DEF8),
     tertiary = Color(0xFFE8B4F5),
     onTertiary = Color(0xFF4A1A58),
     tertiaryContainer = Color(0xFF633370),

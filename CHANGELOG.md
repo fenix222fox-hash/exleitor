@@ -4,6 +4,19 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.7.0-test.3] - 2026-12-28
+
+### Alterado
+
+- Cards de Ajustes ficam contínuos, com divisórias finas
+- Sliders usam a cor de destaque do app
+- Leitor em tela cheia, com scrubber e botões de modo, rolagem e ajustes
+- Brilho do sistema vira um interruptor; cache de disco usa tamanhos fixos
+- Downloads e dados usam linhas de ação, com confirmação nas ações destrutivas
+- Sobre mostra ícone, versão e links sem URL crua
+- Cards da busca usam coração para favorito e data relativa
+- Filtro da biblioteca fica na mesma linha da ordenação
+
 ## [1.7.0-test.2] - 2026-12-28
 
 ### Alterado

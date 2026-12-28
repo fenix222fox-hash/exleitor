@@ -19,8 +19,14 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewCarousel
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.buddyapps.ehreader.ui.common.AccentSlider
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -51,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.collect
@@ -112,7 +119,15 @@ fun ReaderScreen(
     var isScrubbing by remember { mutableStateOf(false) }
     LaunchedEffect(ui.currentPage, isScrubbing) { if (!isScrubbing) scrubPage = ui.currentPage.toFloat() }
     val readerScope = rememberCoroutineScope()
-    var controlsVisible by remember { mutableStateOf(true) }
+    var controlsVisible by remember { mutableStateOf(false) }
+    var adjustmentsOpen by remember { mutableStateOf(false) }
+    DisposableEffect(activity) {
+        val window = activity?.window
+        val controller = if (window != null) WindowCompat.getInsetsController(window, window.decorView) else null
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
     var didRestoreScroll by remember { mutableStateOf(false) }
     var didRestorePager by remember { mutableStateOf(false) }
 
@@ -164,11 +179,12 @@ fun ReaderScreen(
             }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            if (controlsVisible) TopAppBar(
+    Box(modifier = modifier.fillMaxSize()) {
+        if (controlsVisible) TopAppBar(
+            modifier = Modifier.align(Alignment.TopCenter).zIndex(1f),
+            colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+            ),
                 title = {
                     Column {
                         Text(text = viewModel.galleryTitle.ifBlank { stringResource(R.string.reader_title) }, maxLines = 1)
@@ -217,9 +233,8 @@ fun ReaderScreen(
                     }
                 }
             )
-        }
-    ) { contentPadding ->
-        Box(modifier = Modifier.padding(contentPadding).fillMaxSize()) {
+
+        Box(modifier = Modifier.fillMaxSize()) {
             when {
                 ui.state is UiState.Error && ui.pages.isEmpty() -> {
                     ErrorState(error = ui.state as UiState.Error, onRetry = viewModel::retry)
@@ -253,7 +268,7 @@ fun ReaderScreen(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = if (controlsVisible) 240.dp else 16.dp),
+                        contentPadding = PaddingValues(bottom = if (controlsVisible) 168.dp else 0.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(pageCount, key = { it + 1 }) { index ->
@@ -285,47 +300,53 @@ fun ReaderScreen(
             }
 
             if (controlsVisible) Surface(
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                tonalElevation = 6.dp,
-                shadowElevation = 8.dp
+                tonalElevation = 6.dp
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(
-                        text = stringResource(R.string.reader_page_indicator, ui.currentPage, ui.totalPages.takeIf { it > 0 } ?: pageCount),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
-                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { viewModel.setReadingMode(if (ui.readingMode == ReadingMode.HORIZONTAL) ReadingMode.VERTICAL else ReadingMode.HORIZONTAL) }) {
-                            Text(stringResource(if (ui.readingMode == ReadingMode.HORIZONTAL) R.string.cd_reading_vertical else R.string.cd_reading_horizontal))
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.reader_page_indicator, scrubPage.toInt().coerceAtLeast(1), ui.totalPages.takeIf { it > 0 } ?: pageCount),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        AccentSlider(
+                            value = scrubPage.coerceIn(1f, (ui.totalPages.takeIf { it > 0 } ?: pageCount).toFloat().coerceAtLeast(1f)),
+                            onValueChange = { scrubPage = it; isScrubbing = true },
+                            onValueChangeFinished = {
+                                isScrubbing = false
+                                val target = scrubPage.toInt().coerceAtLeast(1)
+                                if (ui.readingMode == ReadingMode.HORIZONTAL) {
+                                    readerScope.launch { pagerState.scrollToPage(target - 1) }
+                                } else {
+                                    readerScope.launch { listState.animateScrollToItem((target - 1).coerceAtLeast(0)) }
+                                    viewModel.ensurePageAvailable(target)
+                                }
+                            },
+                            valueRange = 1f..(ui.totalPages.takeIf { it > 0 } ?: pageCount).toFloat().coerceAtLeast(1f),
+                            enabled = (ui.totalPages.takeIf { it > 0 } ?: pageCount) > 1,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { viewModel.setReadingMode(if (ui.readingMode == ReadingMode.HORIZONTAL) ReadingMode.VERTICAL else ReadingMode.HORIZONTAL) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Icon(
+                                if (ui.readingMode == ReadingMode.HORIZONTAL) Icons.Filled.ViewAgenda else Icons.Filled.ViewCarousel,
+                                contentDescription = stringResource(if (ui.readingMode == ReadingMode.HORIZONTAL) R.string.cd_reading_vertical else R.string.cd_reading_horizontal)
+                            )
                         }
-                        TextButton(onClick = { viewModel.setAutoScrollSeconds(if (appSettings.autoScrollSeconds > 0) 0 else 5) }) {
-                            Text(stringResource(if (appSettings.autoScrollSeconds > 0) R.string.reader_autoscroll_on else R.string.reader_autoscroll_off))
+                        IconButton(onClick = { viewModel.setAutoScrollSeconds(if (appSettings.autoScrollSeconds > 0) 0 else 5) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Icon(
+                                Icons.Filled.SwapVert,
+                                contentDescription = stringResource(if (appSettings.autoScrollSeconds > 0) R.string.reader_autoscroll_on else R.string.reader_autoscroll_off),
+                                tint = if (appSettings.autoScrollSeconds > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        IconButton(onClick = { adjustmentsOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.reader_adjustments))
                         }
                     }
-                    Text(stringResource(R.string.reader_brightness, if (appSettings.readerBrightness == -1f) stringResource(R.string.settings_interface_system) else "${(appSettings.readerBrightness * 100).toInt()}%"), style = MaterialTheme.typography.labelSmall)
-                    Slider(value = appSettings.readerBrightness, onValueChange = viewModel::setReaderBrightness, valueRange = -1f..1f)
-                    Slider(
-                        value = scrubPage.coerceIn(1f, (ui.totalPages.takeIf { it > 0 } ?: pageCount).toFloat().coerceAtLeast(1f)),
-                        onValueChange = { scrubPage = it; isScrubbing = true },
-                        onValueChangeFinished = {
-                            isScrubbing = false
-                            val target = scrubPage.toInt().coerceAtLeast(1)
-                            if (ui.readingMode == ReadingMode.HORIZONTAL) {
-                                readerScope.launch { pagerState.scrollToPage(target - 1) }
-                            } else {
-                                readerScope.launch {
-                                    listState.animateScrollToItem((target - 1).coerceAtLeast(0))
-                                }
-                                viewModel.ensurePageAvailable(target)
-                            }
-                        },
-                        valueRange = 1f..(ui.totalPages.takeIf { it > 0 } ?: pageCount).toFloat().coerceAtLeast(1f),
-                        enabled = (ui.totalPages.takeIf { it > 0 } ?: pageCount) > 1
-                    )
                 }
             }
 
@@ -363,6 +384,30 @@ fun ReaderScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (adjustmentsOpen) {
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { adjustmentsOpen = false }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.reader_adjustments), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(
+                        R.string.reader_brightness,
+                        if (appSettings.readerBrightness < 0f) stringResource(R.string.settings_interface_system) else "${(appSettings.readerBrightness * 100).toInt()}%"
+                    ),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                AccentSlider(
+                    value = if (appSettings.readerBrightness < 0f) 0.6f else appSettings.readerBrightness,
+                    onValueChange = viewModel::setReaderBrightness,
+                    valueRange = 0.05f..1f
+                )
+                Text(stringResource(R.string.settings_saturation, appSettings.imageSaturation), style = MaterialTheme.typography.bodyMedium)
+                AccentSlider(value = appSettings.imageSaturation, onValueChange = viewModel::setImageSaturation, valueRange = 0f..2f)
+                Text(stringResource(R.string.settings_contrast, appSettings.imageContrast), style = MaterialTheme.typography.bodyMedium)
+                AccentSlider(value = appSettings.imageContrast, onValueChange = viewModel::setImageContrast, valueRange = 0.5f..1.5f)
             }
         }
     }

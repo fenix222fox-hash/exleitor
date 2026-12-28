@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.History
@@ -237,6 +238,15 @@ fun LibraryScreen(
                 IconButton(onClick = { gridMode = !gridMode }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(if (gridMode) Icons.AutoMirrored.Filled.List else Icons.Filled.GridView, contentDescription = stringResource(if (gridMode) R.string.library_view_list else R.string.library_view_grid))
                 }
+                androidx.compose.material3.BadgedBox(
+                    badge = {
+                        if (activeFilterCount > 0) androidx.compose.material3.Badge { Text(activeFilterCount.toString()) }
+                    }
+                ) {
+                    IconButton(onClick = { filtersOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Filled.FilterList, contentDescription = stringResource(R.string.library_filters))
+                    }
+                }
                 if (gridMode) Box {
                     IconButton(onClick = { columnsMenu = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(columns.toString(), style = MaterialTheme.typography.labelLarge)
@@ -246,19 +256,16 @@ fun LibraryScreen(
                     }
                 }
             }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                com.buddyapps.ehreader.ui.common.AccentFilterChip(
-                    selected = activeFilterCount > 0,
-                    onClick = { filtersOpen = true },
-                    label = if (activeFilterCount > 0) stringResource(R.string.library_filters_count, activeFilterCount) else stringResource(R.string.library_filters)
-                )
-                if (language != null) com.buddyapps.ehreader.ui.common.AccentFilterChip(true, { language = null }, language.orEmpty())
-                if (categoryFilter != null) com.buddyapps.ehreader.ui.common.AccentFilterChip(true, { categoryFilter = null }, categoryFilter!!.displayLabel())
-                if (unreadOnly) com.buddyapps.ehreader.ui.common.AccentFilterChip(true, { unreadOnly = false }, stringResource(R.string.library_filter_unread_only))
+            if (activeFilterCount > 0) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (language != null) com.buddyapps.ehreader.ui.common.AccentFilterChip(true, { language = null }, language.orEmpty())
+                    if (categoryFilter != null) com.buddyapps.ehreader.ui.common.AccentFilterChip(true, { categoryFilter = null }, categoryFilter!!.displayLabel())
+                    if (unreadOnly) com.buddyapps.ehreader.ui.common.AccentFilterChip(true, { unreadOnly = false }, stringResource(R.string.library_filter_unread_only))
+                }
             }
 
             when (selectedTab) {

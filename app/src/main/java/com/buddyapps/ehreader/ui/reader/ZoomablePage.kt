@@ -129,7 +129,7 @@ fun ZoomablePage(
                 translationX = offset.x,
                 translationY = offset.y
             ),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.TopCenter
     ) {
         val imageModel = page.localFilePath?.let { path ->
             if (path.startsWith("content://")) Uri.parse(path) else File(path)

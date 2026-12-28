@@ -213,6 +213,8 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun setReaderBrightness(value: Float) = settings.updateReaderBrightness(value)
+    fun setImageSaturation(value: Float) = settings.updateImageSaturation(value)
+    fun setImageContrast(value: Float) = settings.updateImageContrast(value)
     fun setAutoScrollSeconds(value: Int) = settings.updateAutoScrollSeconds(value)
 
     fun setReadingMode(mode: ReadingMode) {
