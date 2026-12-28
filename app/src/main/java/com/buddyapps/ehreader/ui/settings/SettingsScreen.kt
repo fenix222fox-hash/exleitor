@@ -17,7 +17,13 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -109,6 +115,7 @@ private enum class SettingsSection { HOME, ACCOUNT, CATALOG, APPEARANCE, READER,
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onCheckUpdates: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
@@ -170,7 +177,7 @@ fun SettingsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
             TopAppBar(
                 title = { Text(title) },
@@ -188,12 +195,7 @@ fun SettingsScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 8.dp,
-                bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            ),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (section) {
@@ -221,7 +223,7 @@ fun SettingsScreen(
                             username = loginStatus.username,
                             hasExAccess = loginStatus.hasExHentaiAccess
                         )
-                        Text(stringResource(R.string.settings_login_web_instructions), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                        Text(stringResource(R.string.settings_login_web_instructions), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                         if (loginStatus.isLoggedIn) {
                             val expiresAt = sessionExpiration ?: Long.MAX_VALUE
                             if (expiresAt - System.currentTimeMillis() < 7L * 24L * 60L * 60L * 1000L) {
@@ -266,6 +268,7 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                         )
                         Supporting(stringResource(R.string.settings_site_warning))
+                        Spacer(Modifier.height(8.dp))
                         SectionLabel(stringResource(R.string.settings_gallery_layout_title))
                         RadioChoice(GalleryListLayout.entries, settings.galleryListLayout, viewModel::setGalleryListLayout) { it.displayLabel() }
                         Supporting(stringResource(R.string.settings_gallery_layout_desc))
@@ -309,7 +312,7 @@ fun SettingsScreen(
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                         )
                         SectionLabel(stringResource(R.string.settings_reading_mode_title))
-                        AccentSegmentedChoice(ReadingMode.entries, settings.readingMode, viewModel::setReadingMode, { it.displayLabel() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                        RadioChoice(ReadingMode.entries, settings.readingMode, viewModel::setReadingMode) { it.displayLabel() }
                         SettingSwitch(R.string.settings_gallery_previews, settings.showGalleryPagePreviews, viewModel::setShowGalleryPagePreviews)
                         SettingSwitch(R.string.settings_brightness_use_system, settings.readerBrightness < 0f) { useSystem ->
                             viewModel.setReaderBrightness(if (useSystem) -1f else 0.6f)
@@ -323,13 +326,14 @@ fun SettingsScreen(
                         )
                         SliderBlock(stringResource(R.string.settings_saturation, settings.imageSaturation), settings.imageSaturation, 0f..2f, viewModel::setImageSaturation)
                         SliderBlock(stringResource(R.string.settings_contrast, settings.imageContrast), settings.imageContrast, 0.5f..1.5f, viewModel::setImageContrast)
-                        SliderBlock(
-                            label = if (settings.autoScrollSeconds == 0) stringResource(R.string.settings_autoscroll_off) else stringResource(R.string.settings_autoscroll, settings.autoScrollSeconds),
-                            value = settings.autoScrollSeconds.toFloat(),
-                            range = 0f..60f,
-                            onChange = { viewModel.setAutoScrollSeconds(it.toInt()) },
-                            steps = 11
-                        )
+                        SectionLabel(stringResource(R.string.settings_autoscroll_title))
+                        val autoScrollChoices = listOf(0, 3, 5, 8, 12)
+                        val selectedAutoScroll = autoScrollChoices.minBy { kotlin.math.abs(it - settings.autoScrollSeconds) }
+                        RadioChoice(autoScrollChoices, selectedAutoScroll, viewModel::setAutoScrollSeconds) { seconds ->
+                            if (seconds == 0) stringResource(R.string.settings_autoscroll_disabled) else stringResource(R.string.settings_autoscroll_seconds, seconds)
+                        }
+                        SettingSwitch(R.string.settings_volume_keys, settings.volumeKeysTurnPages, viewModel::setVolumeKeysTurnPages)
+                        SettingSwitch(R.string.settings_page_indicator, settings.showReaderPageIndicator, viewModel::setShowReaderPageIndicator)
                         SettingSwitch(R.string.settings_rotation_lock, settings.lockRotation, viewModel::setRotationLock)
                         SectionLabel(stringResource(R.string.settings_disk_cache_title))
                         val cacheChoices = listOf(128, 256, 512, 1024)
@@ -441,7 +445,7 @@ fun SettingsScreen(
                             Image(
                                 painter = painterResource(R.drawable.ic_about_app),
                                 contentDescription = stringResource(R.string.app_name),
-                                modifier = Modifier.size(64.dp),
+                                modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
                                 contentScale = ContentScale.Fit
                             )
                             Column {
@@ -451,7 +455,15 @@ fun SettingsScreen(
                             }
                         }
                         SettingsDivider()
-                        AboutLinkCard(Icons.Filled.Info, stringResource(R.string.settings_about_code), stringResource(R.string.settings_about_code_desc)) { openExternalLink(context, PROJECT_GITHUB_URL) }
+                        AboutLinkCard(Icons.Filled.Code, stringResource(R.string.settings_about_code), stringResource(R.string.settings_about_code_desc)) { openExternalLink(context, PROJECT_GITHUB_URL) }
+                        SettingsDivider()
+                        ActionRow(
+                            icon = Icons.Filled.SystemUpdate,
+                            title = stringResource(R.string.settings_check_updates),
+                            subtitle = stringResource(R.string.settings_check_updates_desc),
+                            onClick = onCheckUpdates
+                        )
+                        SettingSwitch(R.string.settings_include_prereleases, settings.includePrereleaseUpdates, viewModel::setIncludePrereleaseUpdates)
                         SettingsDivider()
                         AboutLinkCard(Icons.Filled.Person, stringResource(R.string.settings_about_developer), stringResource(R.string.settings_about_developer_desc)) { openExternalLink(context, PROFILE_GITHUB_URL) }
                         SettingsDivider()
@@ -629,7 +641,7 @@ private fun SectionLabel(text: String) {
 
 @Composable
 private fun Supporting(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
 }
 
 @Composable
@@ -654,7 +666,7 @@ private fun <T> RadioChoice(values: List<T>, selected: T, onSelect: (T) -> Unit,
     Column {
         values.forEach { value ->
             Row(
-                Modifier.fillMaxWidth().selectable(selected = value == selected, onClick = { onSelect(value) }, role = Role.RadioButton).padding(horizontal = 8.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = value == selected, onClick = { onSelect(value) }, role = Role.RadioButton).padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RadioButton(selected = value == selected, onClick = null)

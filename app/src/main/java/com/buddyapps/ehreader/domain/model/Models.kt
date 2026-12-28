@@ -62,8 +62,11 @@ enum class ImageQuality {
 
 enum class ReadingMode {
     HORIZONTAL,
+    HORIZONTAL_RTL,
     VERTICAL
 }
+
+fun ReadingMode.isPaged(): Boolean = this != ReadingMode.VERTICAL
 
 enum class GalleryListLayout(val inlineSet: String) {
     COMPACT("dm_l"),

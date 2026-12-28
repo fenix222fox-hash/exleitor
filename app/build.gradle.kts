@@ -26,7 +26,7 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 41
+        versionCode = 42
         versionName = appVersionName
         buildConfigField("boolean", "BETA_DIAGNOSTICS", "${appVersionName.contains("beta")}")
     }

@@ -126,7 +126,10 @@ class SettingsRepository @Inject constructor(
             notifyDownloadFailure = prefs.getBoolean(KEY_NOTIFY_FAILURE, true),
             notifyUpdates = prefs.getBoolean(KEY_NOTIFY_UPDATES, false),
             interfaceLanguage = prefs.getString(KEY_INTERFACE_LANGUAGE, "system") ?: "system",
-            diskCacheSizeMb = prefs.getInt(KEY_DISK_CACHE_SIZE, DEFAULT_DISK_CACHE_MB).coerceIn(64, 2048)
+            diskCacheSizeMb = prefs.getInt(KEY_DISK_CACHE_SIZE, DEFAULT_DISK_CACHE_MB).coerceIn(64, 2048),
+            volumeKeysTurnPages = prefs.getBoolean(KEY_VOLUME_KEYS, false),
+            showReaderPageIndicator = prefs.getBoolean(KEY_PAGE_INDICATOR, true),
+            includePrereleaseUpdates = prefs.getBoolean(KEY_INCLUDE_PRERELEASE, true)
         )
     }
 
@@ -174,6 +177,56 @@ class SettingsRepository @Inject constructor(
     fun updateInterfaceLanguage(value: String) = updateSetting(KEY_INTERFACE_LANGUAGE, value) { it.copy(interfaceLanguage = value) }
 
     fun updateDiskCacheSizeMb(value: Int) = updateSetting(KEY_DISK_CACHE_SIZE, value.coerceIn(64, 2048)) { it.copy(diskCacheSizeMb = value.coerceIn(64, 2048)) }
+    fun updateVolumeKeysTurnPages(value: Boolean) = updateSetting(KEY_VOLUME_KEYS, value) { it.copy(volumeKeysTurnPages = value) }
+    fun updateShowReaderPageIndicator(value: Boolean) = updateSetting(KEY_PAGE_INDICATOR, value) { it.copy(showReaderPageIndicator = value) }
+    fun updateIncludePrereleaseUpdates(value: Boolean) = updateSetting(KEY_INCLUDE_PRERELEASE, value) { it.copy(includePrereleaseUpdates = value) }
+
+    private val _recentSearches = MutableStateFlow(readStringList(KEY_RECENT_SEARCHES))
+    val recentSearches: StateFlow<List<String>> = _recentSearches.asStateFlow()
+
+    fun rememberSearch(query: String) {
+        val normalized = query.trim()
+        if (normalized.isBlank()) return
+        val updated = (listOf(normalized) + _recentSearches.value.filterNot { it.equals(normalized, true) }).take(12)
+        prefs.edit().putString(KEY_RECENT_SEARCHES, JSONArray(updated).toString()).apply()
+        _recentSearches.value = updated
+    }
+
+    fun removeRecentSearch(query: String) {
+        val updated = _recentSearches.value.filterNot { it == query }
+        prefs.edit().putString(KEY_RECENT_SEARCHES, JSONArray(updated).toString()).apply()
+        _recentSearches.value = updated
+    }
+
+    fun clearRecentSearches() {
+        prefs.edit().putString(KEY_RECENT_SEARCHES, "[]").apply()
+        _recentSearches.value = emptyList()
+    }
+
+    fun rememberTag(tag: String) {
+        val normalized = tag.trim()
+        if (normalized.isBlank()) return
+        val current = readStringList(KEY_TAG_HISTORY)
+        val updated = (listOf(normalized) + current.filterNot { it.equals(normalized, true) }).take(30)
+        prefs.edit().putString(KEY_TAG_HISTORY, JSONArray(updated).toString()).apply()
+    }
+
+    fun tagHistory(): List<String> = readStringList(KEY_TAG_HISTORY)
+
+    fun lastUpdateCheckAt(): Long = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+    fun markUpdateCheck(now: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, now).apply()
+    }
+
+    private fun readStringList(key: String): List<String> {
+        val json = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrNull() ?: return emptyList()
+        return buildList {
+            for (index in 0 until json.length()) {
+                val value = json.optString(index).trim()
+                if (value.isNotBlank()) add(value)
+            }
+        }
+    }
 
     @Synchronized
     private fun <T> updateSetting(key: String, value: T, update: (AppSettings) -> AppSettings) {
@@ -239,6 +292,12 @@ class SettingsRepository @Inject constructor(
         private const val KEY_USERNAME = "eh_username"
         private const val KEY_PASSWORD = "eh_password"
         private const val KEY_DISK_CACHE_SIZE = "disk_cache_size_mb"
+        private const val KEY_VOLUME_KEYS = "volume_keys_turn_pages"
+        private const val KEY_PAGE_INDICATOR = "reader_page_indicator"
+        private const val KEY_INCLUDE_PRERELEASE = "include_prerelease_updates"
+        private const val KEY_RECENT_SEARCHES = "recent_searches"
+        private const val KEY_TAG_HISTORY = "tag_history"
+        private const val KEY_LAST_UPDATE_CHECK = "last_update_check"
         private const val DEFAULT_DISK_CACHE_MB = 256
     }
 }

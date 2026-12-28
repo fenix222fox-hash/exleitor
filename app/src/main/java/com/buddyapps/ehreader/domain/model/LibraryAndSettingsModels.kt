@@ -48,5 +48,8 @@ data class AppSettings(
     val notifyDownloadFailure: Boolean = true,
     val notifyUpdates: Boolean = false,
     val interfaceLanguage: String = "system",
-    val diskCacheSizeMb: Int = 256
+    val diskCacheSizeMb: Int = 256,
+    val volumeKeysTurnPages: Boolean = false,
+    val showReaderPageIndicator: Boolean = true,
+    val includePrereleaseUpdates: Boolean = true
 )

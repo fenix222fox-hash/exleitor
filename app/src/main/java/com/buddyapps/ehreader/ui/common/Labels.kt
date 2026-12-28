@@ -59,7 +59,11 @@ fun ImageQuality.displayLabel(): String = stringResource(
 
 @Composable
 fun ReadingMode.displayLabel(): String = stringResource(
-    if (this == ReadingMode.VERTICAL) R.string.reading_vertical else R.string.reading_horizontal
+    when (this) {
+        ReadingMode.VERTICAL -> R.string.reading_vertical
+        ReadingMode.HORIZONTAL_RTL -> R.string.reading_rtl
+        ReadingMode.HORIZONTAL -> R.string.reading_horizontal
+    }
 )
 
 @Composable

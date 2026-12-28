@@ -42,7 +42,8 @@ class SearchViewModel @Inject constructor(
     private val source: HentaiSource,
     private val settings: SettingsRepository,
     private val library: LibraryRepository,
-    private val diagnostics: DiagnosticLogger
+    private val diagnostics: DiagnosticLogger,
+    private val tagSuggest: com.buddyapps.ehreader.data.network.TagSuggestClient
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
@@ -68,6 +69,10 @@ class SearchViewModel @Inject constructor(
     private val _publishedTo = MutableStateFlow("")
     val publishedTo: StateFlow<String> = _publishedTo.asStateFlow()
     val savedSearches = settings.savedSearches
+    val recentSearches = settings.recentSearches
+    private val _suggestions = MutableStateFlow<List<String>>(emptyList())
+    val suggestions: StateFlow<List<String>> = _suggestions.asStateFlow()
+    private var suggestJob: Job? = null
 
     val favoriteIds: StateFlow<Set<Long>> = library.observeFavoriteIds()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
@@ -125,7 +130,29 @@ class SearchViewModel @Inject constructor(
 
     fun onQueryChange(value: String) {
         _query.value = value
+        suggestJob?.cancel()
+        suggestJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(280)
+            val token = value.substringAfterLast(' ').trim()
+            if (token.length < 2) {
+                _suggestions.value = emptyList()
+                return@launch
+            }
+            val remote = tagSuggest.suggest(token)
+            val local = settings.tagHistory().filter { it.contains(token, ignoreCase = true) }
+            _suggestions.value = (remote + local).distinct().take(8)
+        }
     }
+
+    fun applySuggestion(tag: String) {
+        val prefix = _query.value.substringBeforeLast(' ', missingDelimiterValue = "")
+        _query.value = if (prefix.isBlank()) tag else "$prefix $tag"
+        settings.rememberTag(tag)
+        _suggestions.value = emptyList()
+    }
+
+    fun removeRecentSearch(value: String) = settings.removeRecentSearch(value)
+    fun clearRecentSearches() = settings.clearRecentSearches()
 
     fun clearQuery() {
         _query.value = ""
@@ -173,11 +200,51 @@ class SearchViewModel @Inject constructor(
     }
 
     fun applyAdvancedFilters() = load(refresh = true)
-    fun saveCurrentSearch() = settings.saveSearch(_query.value)
-    fun applySavedSearch(value: String) { _query.value = value; load(refresh = true) }
+    fun saveCurrentSearch() {
+        val filter = currentFilter()
+        val payload = org.json.JSONObject()
+            .put("query", filter.query)
+            .put("translatedOnly", filter.translatedOnly)
+            .put("language", filter.language ?: "")
+            .put("minPages", filter.minPages ?: "")
+            .put("maxPages", filter.maxPages ?: "")
+            .put("excluded", filter.excludedTags.joinToString(","))
+            .put("from", filter.publishedFrom ?: "")
+            .put("to", filter.publishedTo ?: "")
+            .put("categories", filter.categories.joinToString(",") { it.name })
+            .toString()
+        settings.saveSearch(payload)
+    }
+
+    fun savedSearchLabel(value: String): String =
+        runCatching { org.json.JSONObject(value).optString("query") }.getOrNull()?.ifBlank { null } ?: value
+
+    fun applySavedSearch(value: String) {
+        val json = runCatching { org.json.JSONObject(value) }.getOrNull()
+        if (json == null) {
+            _query.value = value
+        } else {
+            _query.value = json.optString("query")
+            _translatedOnly.value = json.optBoolean("translatedOnly")
+            _language.value = json.optString("language").ifBlank { null }
+            _minPages.value = json.optString("minPages")
+            _maxPages.value = json.optString("maxPages")
+            _excludedTags.value = json.optString("excluded")
+            _publishedFrom.value = json.optString("from")
+            _publishedTo.value = json.optString("to")
+            _categories.value = json.optString("categories").split(',').mapNotNull { name ->
+                runCatching { EhCategory.valueOf(name) }.getOrNull()
+            }.toSet()
+        }
+        load(refresh = true)
+    }
     fun removeSavedSearch(value: String) = settings.removeSavedSearch(value)
 
-    fun submit() = load(refresh = true)
+    fun submit() {
+        settings.rememberSearch(_query.value)
+        _query.value.split(' ').filter { it.contains(':') }.forEach(settings::rememberTag)
+        load(refresh = true)
+    }
 
     fun retry() = load(refresh = true)
     fun consumeLoadMoreError() { _loadMoreError.value = null }

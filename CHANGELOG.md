@@ -4,6 +4,20 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.7.0-test.5] - 2026-12-28
+
+### Adicionado
+
+- Leitura da direita para a esquerda, zonas de toque, teclas de volume e pré-carga
+- Histórico de busca, buscas salvas com filtros e sugestão de tags
+- Verificação de atualização pelas releases do GitHub
+
+### Corrigido
+
+- A última linha de Downloads e dados não fica mais sob a barra de navegação
+- Detalhes da galeria sem ações duplicadas, com idioma localizado e tags agrupadas
+- README com o ícone novo e capturas censuradas do build de teste
+
 ## [1.7.0-test.4] - 2026-12-28
 
 ### Corrigido

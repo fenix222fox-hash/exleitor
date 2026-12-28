@@ -21,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -80,8 +81,33 @@ sealed interface EhRoute {
 fun EhReaderRoot(
     settings: AppSettings,
     modifier: Modifier = Modifier,
-    navController: NavHostController = rememberNavController()
+    navController: NavHostController = rememberNavController(),
+    updateViewModel: com.buddyapps.ehreader.ui.update.UpdateViewModel = androidx.hilt.navigation.compose.hiltViewModel()
 ) {
+    val availableUpdate by updateViewModel.available.collectAsStateWithLifecycle()
+    val updateProgress by updateViewModel.progress.collectAsStateWithLifecycle()
+    val updateMessage by updateViewModel.message.collectAsStateWithLifecycle()
+    val updateContext = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { updateViewModel.check(manual = false) }
+    androidx.compose.runtime.LaunchedEffect(updateMessage) {
+        val res = updateMessage ?: return@LaunchedEffect
+        android.widget.Toast.makeText(updateContext, updateContext.getString(res), android.widget.Toast.LENGTH_SHORT).show()
+        updateViewModel.consumeMessage()
+    }
+    availableUpdate?.let { update ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = updateViewModel::dismiss,
+            title = { androidx.compose.material3.Text(stringResource(R.string.update_available, update.tag)) },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    androidx.compose.material3.Text(update.notes.take(600))
+                    updateProgress?.let { progress -> androidx.compose.material3.Text(stringResource(R.string.update_progress, progress)) }
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = updateViewModel::downloadAndInstall) { androidx.compose.material3.Text(stringResource(R.string.update_download)) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = updateViewModel::dismiss) { androidx.compose.material3.Text(stringResource(R.string.cd_close)) } }
+        )
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val showBottomBar = destination?.let { dest ->
@@ -172,6 +198,7 @@ fun EhReaderRoot(
     ) { padding ->
         EhNavHost(
             navController = navController,
+            onCheckUpdates = { updateViewModel.check(manual = true) },
             modifier = Modifier.padding(padding)
         )
     }
@@ -181,7 +208,8 @@ fun EhReaderRoot(
 @Composable
 fun EhNavHost(
     navController: NavHostController,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCheckUpdates: () -> Unit = {}
 ) {
     SharedTransitionLayout {
         NavHost(
@@ -288,7 +316,10 @@ fun EhNavHost(
             }
 
             composable<EhRoute.Settings> {
-                SettingsScreen(onBack = { navController.popBackStack() })
+                SettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onCheckUpdates = onCheckUpdates
+                )
             }
         }
     }

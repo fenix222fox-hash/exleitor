@@ -164,6 +164,9 @@ class SettingsViewModel @Inject constructor(
     }
     fun setInterfaceLanguage(value: String) = updateSetting { settingsRepository.updateInterfaceLanguage(value) }
     fun setDiskCacheSizeMb(value: Int) = updateSetting { settingsRepository.updateDiskCacheSizeMb(value) }
+    fun setVolumeKeysTurnPages(value: Boolean) = updateSetting { settingsRepository.updateVolumeKeysTurnPages(value) }
+    fun setShowReaderPageIndicator(value: Boolean) = updateSetting { settingsRepository.updateShowReaderPageIndicator(value) }
+    fun setIncludePrereleaseUpdates(value: Boolean) = updateSetting { settingsRepository.updateIncludePrereleaseUpdates(value) }
 
     fun refreshStorage() {
         viewModelScope.launch(Dispatchers.IO) {

@@ -67,6 +67,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.GalleryPage
 import com.buddyapps.ehreader.domain.model.ReadingMode
+import com.buddyapps.ehreader.domain.model.isPaged
+import android.view.KeyEvent
+import android.view.WindowManager
 import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.ui.common.EmptyState
 import com.buddyapps.ehreader.ui.common.ErrorState
@@ -119,6 +122,40 @@ fun ReaderScreen(
     var isScrubbing by remember { mutableStateOf(false) }
     LaunchedEffect(ui.currentPage, isScrubbing) { if (!isScrubbing) scrubPage = ui.currentPage.toFloat() }
     val readerScope = rememberCoroutineScope()
+    DisposableEffect(activity) {
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+    fun turnPage(forward: Boolean) {
+        val rtl = ui.readingMode == ReadingMode.HORIZONTAL_RTL
+        val delta = if (forward) 1 else -1
+        val target = (ui.currentPage + delta).coerceIn(1, pageCount)
+        if (ui.readingMode.isPaged()) readerScope.launch { pagerState.animateScrollToPage(target - 1) }
+        else readerScope.launch { listState.animateScrollToItem((target - 1).coerceAtLeast(0)) }
+        viewModel.ensurePageAvailable(target)
+        // rtl only changes which edge means forward; page numbers still increase forward.
+        if (rtl && !forward) viewModel.ensurePageAvailable((target - 1).coerceAtLeast(1))
+    }
+    DisposableEffect(appSettings.volumeKeysTurnPages, ui.currentPage, ui.readingMode) {
+        val listener = android.view.View.OnKeyListener { _, keyCode, event ->
+            if (!appSettings.volumeKeysTurnPages || event.action != KeyEvent.ACTION_DOWN) return@OnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_VOLUME_DOWN -> { turnPage(true); true }
+                KeyEvent.KEYCODE_VOLUME_UP -> { turnPage(false); true }
+                else -> false
+            }
+        }
+        hostView.isFocusableInTouchMode = true
+        hostView.requestFocus()
+        hostView.setOnKeyListener(listener)
+        onDispose { hostView.setOnKeyListener(null) }
+    }
+    LaunchedEffect(ui.currentPage, ui.pages) {
+        viewModel.ensurePageAvailable((ui.currentPage - 1).coerceAtLeast(1))
+        viewModel.ensurePageAvailable(ui.currentPage + 1)
+        pagesByNumber[ui.currentPage - 1]?.let(viewModel::resolveIfNeeded)
+        pagesByNumber[ui.currentPage + 1]?.let(viewModel::resolveIfNeeded)
+    }
     var controlsVisible by remember { mutableStateOf(false) }
     var adjustmentsOpen by remember { mutableStateOf(false) }
     DisposableEffect(activity) {
@@ -132,7 +169,7 @@ fun ReaderScreen(
     var didRestorePager by remember { mutableStateOf(false) }
 
     LaunchedEffect(pagerState.currentPage, ui.readingMode, didRestorePager) {
-        if (ui.readingMode == ReadingMode.HORIZONTAL && didRestorePager && ui.pages.isNotEmpty()) {
+        if (ui.readingMode.isPaged() && didRestorePager && ui.pages.isNotEmpty()) {
             viewModel.onPageChanged(pagerState.currentPage + 1)
         }
     }
@@ -143,7 +180,7 @@ fun ReaderScreen(
         didRestorePager = false
     }
     LaunchedEffect(ui.readingMode, ui.pages.size, ui.currentPage, pageCount) {
-        if (ui.readingMode == ReadingMode.HORIZONTAL && !didRestorePager && ui.pages.isNotEmpty()) {
+        if (ui.readingMode.isPaged() && !didRestorePager && ui.pages.isNotEmpty()) {
             val target = (ui.currentPage - 1).coerceIn(0, pageCount - 1)
             if (pagerState.currentPage != target) pagerState.scrollToPage(target)
             didRestorePager = true
@@ -246,8 +283,8 @@ fun ReaderScreen(
 
                 ui.pages.isEmpty() -> LoadingState()
 
-                ui.readingMode == ReadingMode.HORIZONTAL -> {
-                    HorizontalPager(state = pagerState) { index ->
+                ui.readingMode.isPaged() -> {
+                    HorizontalPager(state = pagerState, reverseLayout = ui.readingMode == ReadingMode.HORIZONTAL_RTL) { index ->
                         ReaderPageSlot(
                             pageNumber = index + 1,
                             pages = pagesByNumber,
@@ -258,7 +295,17 @@ fun ReaderScreen(
                             contrast = appSettings.imageContrast,
                             offlineOnly = offlineOnly,
                             onBack = onBack,
-                            onToggleControls = { controlsVisible = !controlsVisible },
+                            onTap = { xFraction ->
+                                if (!ui.readingMode.isPaged()) controlsVisible = !controlsVisible
+                                else {
+                                    val rtl = ui.readingMode == ReadingMode.HORIZONTAL_RTL
+                                    when {
+                                        xFraction < 0.28f -> turnPage(forward = rtl)
+                                        xFraction > 0.72f -> turnPage(forward = !rtl)
+                                        else -> controlsVisible = !controlsVisible
+                                    }
+                                }
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -286,7 +333,7 @@ fun ReaderScreen(
                                 contrast = appSettings.imageContrast,
                                 offlineOnly = offlineOnly,
                                 onBack = onBack,
-                                onToggleControls = { controlsVisible = !controlsVisible },
+                                onTap = { controlsVisible = !controlsVisible },
                                 onImageSize = { width, height ->
                                     if (width > 0 && height > 0) {
                                         aspectRatio = width.toFloat() / height.toFloat()
@@ -317,7 +364,7 @@ fun ReaderScreen(
                             onValueChangeFinished = {
                                 isScrubbing = false
                                 val target = scrubPage.toInt().coerceAtLeast(1)
-                                if (ui.readingMode == ReadingMode.HORIZONTAL) {
+                                if (ui.readingMode.isPaged()) {
                                     readerScope.launch { pagerState.scrollToPage(target - 1) }
                                 } else {
                                     readerScope.launch { listState.animateScrollToItem((target - 1).coerceAtLeast(0)) }
@@ -348,6 +395,15 @@ fun ReaderScreen(
                         }
                     }
                 }
+            }
+
+            if (appSettings.showReaderPageIndicator && !controlsVisible && ui.pages.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.reader_page_indicator, ui.currentPage, ui.totalPages.takeIf { it > 0 } ?: pageCount),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
 
             if (ui.isLoadingMore) {
@@ -425,6 +481,7 @@ private fun ReaderPageSlot(
     offlineOnly: Boolean = false,
     onBack: () -> Unit = {},
     onToggleControls: () -> Unit = {},
+    onTap: ((Float) -> Unit)? = null,
     onImageSize: ((Int, Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -442,7 +499,14 @@ private fun ReaderPageSlot(
         }
     } else {
         Box(modifier = modifier) {
-            ZoomablePage(page = page, modifier = Modifier.fillMaxSize(), onImageSize = onImageSize, saturation = saturation, contrast = contrast, onTap = onToggleControls)
+            ZoomablePage(
+                page = page,
+                modifier = Modifier.fillMaxSize(),
+                onImageSize = onImageSize,
+                saturation = saturation,
+                contrast = contrast,
+                onTap = { fraction -> if (onTap != null) onTap(fraction) else onToggleControls() }
+            )
             if (page.pageNumber in failedImagePages) {
                 Surface(
                     modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
