@@ -35,7 +35,17 @@
     <string name="settings_theme_title">Color style</string><string name="settings_theme_dynamic">Dynamic</string><string name="settings_theme_static">Static</string>
     <string name="settings_mode_title">Appearance</string><string name="settings_mode_system">System</string><string name="settings_mode_light">Light</string><string name="settings_mode_dark">Dark</string>
     <string name="settings_quality_title">Image quality</string><string name="quality_data_saver">Data saver</string><string name="quality_standard">Standard</string><string name="quality_original">Original</string>
-    <string name="settings_reading_title">Advanced reader</string><string name="settings_gallery_previews">Show page previews in gallery details</string><string name="reading_horizontal">Horizontal</string><string name="reading_vertical">Continuous</string>
+    <string name="settings_reading_title">Reader</string>
+    <string name="settings_reading_mode_title">Reading mode</string>
+    <string name="settings_catalog_subtitle">Catalog source and gallery layout</string>
+    <string name="settings_appearance_subtitle">Theme, colors, and language</string>
+    <string name="settings_reader_subtitle">Quality, mode, and reading controls</string>
+    <string name="settings_downloads_subtitle">Folder, storage, alerts, and backup</string>
+    <string name="settings_about_subtitle">Version and project links</string>
+    <string name="library_filters">Filters</string>
+    <string name="library_filters_count">Filters (%1$d)</string>
+    <string name="library_filters_apply">Apply</string>
+    <string name="library_filters_clear">Clear filters</string><string name="settings_gallery_previews">Show page previews in gallery details</string><string name="reading_horizontal">Horizontal</string><string name="reading_vertical">Continuous</string>
     <string name="settings_brightness">Reader brightness</string><string name="settings_saturation">Saturation: %1$.1f</string>
     <string name="settings_contrast">Contrast: %1$.1f</string><string name="settings_autoscroll">Auto scroll: %1$d seconds per page (0 off)</string>
     <string name="settings_rotation_lock">Lock rotation while reading</string>

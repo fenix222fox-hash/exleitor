@@ -101,6 +101,11 @@ fun EhReaderRoot(
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 ) {
+                    val navColors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primary
+                    )
                     NavigationBarItem(
                         selected = destination?.hasRoute<EhRoute.Search>() == true || destination?.hasRoute<EhRoute.SearchWithTag>() == true,
                         onClick = {
@@ -118,6 +123,7 @@ fun EhReaderRoot(
                             )
                         },
                         label = { Text(stringResource(R.string.tab_search)) },
+                        colors = navColors,
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
                     NavigationBarItem(
@@ -137,6 +143,7 @@ fun EhReaderRoot(
                             )
                         },
                         label = { Text(stringResource(R.string.tab_popular)) },
+                        colors = navColors,
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
                     NavigationBarItem(
@@ -156,6 +163,7 @@ fun EhReaderRoot(
                             )
                         },
                         label = { Text(stringResource(R.string.tab_library)) },
+                        colors = navColors,
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }

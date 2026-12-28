@@ -4,6 +4,18 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.7.0-test.2] - 2026-12-28
+
+### Alterado
+
+- Ajustes passam a ser uma lista de seções, sem chips cortados
+- Opções curtas usam botões segmentados; idioma abre um diálogo
+- Conta mostra o estado da sessão com ícone e cor
+- Biblioteca alinha título e ajustes na mesma barra
+- Filtros da biblioteca ficam em uma linha, com folha inferior
+- Estados vazios de Favoritos, Histórico e Downloads ganham ícone
+- Chips selecionados e a barra inferior usam a mesma cor de destaque
+
 ## [1.7.0] - 2026-12-28
 
 ### Corrigido
