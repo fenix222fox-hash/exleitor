@@ -11,6 +11,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
 import com.buddyapps.ehreader.data.settings.SettingsRepository
 import javax.inject.Inject
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,6 +70,25 @@ class MainActivity : ComponentActivity() {
                 mode = settings.themeMode
             ) {
                 EhReaderRoot(settings = settings)
+                var showTestNotice by remember {
+                    mutableStateOf(BuildConfig.DEBUG && !settingsRepository.hasSeenTestBuildNotice())
+                }
+                if (showTestNotice) {
+                    AlertDialog(
+                        onDismissRequest = {
+                            settingsRepository.markTestBuildNoticeSeen()
+                            showTestNotice = false
+                        },
+                        title = { Text(stringResource(R.string.test_build_notice_title)) },
+                        text = { Text(stringResource(R.string.test_build_notice_body)) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                settingsRepository.markTestBuildNoticeSeen()
+                                showTestNotice = false
+                            }) { Text(stringResource(R.string.cd_close)) }
+                        }
+                    )
+                }
             }
         }
     }

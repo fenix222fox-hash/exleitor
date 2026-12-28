@@ -16,10 +16,16 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
+import javax.inject.Qualifier
 import javax.inject.Singleton
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ImageHttpClient
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -53,6 +59,16 @@ object NetworkAndDatabaseModule {
                 }
                 chain.proceed(reqBuilder.build())
             }
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    @ImageHttpClient
+    fun provideImageOkHttpClient(client: OkHttpClient): OkHttpClient {
+        // Dispatcher próprio: o retry de imagem pode esperar sem prender as chamadas HTML.
+        return client.newBuilder()
+            .dispatcher(Dispatcher())
             .build()
     }
 

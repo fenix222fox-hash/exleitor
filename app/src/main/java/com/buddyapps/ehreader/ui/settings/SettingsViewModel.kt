@@ -83,6 +83,7 @@ class SettingsViewModel @Inject constructor(
 
     fun cancelWebLogin() {
         _isWebLoginOpen.value = false
+        authRepository.clearBrowserCookies()
     }
 
     fun renewSession() {
@@ -111,9 +112,14 @@ class SettingsViewModel @Inject constructor(
                         diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.SUCCESS)
                         _sessionExpiration.value = authRepository.authExpirationTime()
                         _isWebLoginOpen.value = false
+                        authRepository.clearBrowserCookies()
                         _message.value = R.string.settings_login_success
                     }
-                    is LoginResult.Failure -> { diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.AUTH_REQUIRED); _loginError.value = result.message }
+                    is LoginResult.Failure -> {
+                        diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.AUTH_REQUIRED)
+                        authRepository.clearBrowserCookies()
+                        _loginError.value = result.message
+                    }
                 }
             } finally {
                 _isLoggingIn.value = false
@@ -253,7 +259,10 @@ class SettingsViewModel @Inject constructor(
                             .onFailure { rejectedRows++ }
                     }
                 }
-                libraryDao.upsertGalleries(entities)
+                val merged = entities.map { imported ->
+                    com.buddyapps.ehreader.data.repository.BackupMerge.merge(libraryDao.getGallery(imported.gid), imported)
+                }
+                libraryDao.upsertGalleries(merged)
                 diagnostics.record(DiagnosticOperation.BACKUP, DiagnosticOutcome.SUCCESS)
                 payload.optJSONObject("settings")?.let { config ->
                     runCatching { settingsRepository.updateSourceSite(com.buddyapps.ehreader.domain.model.SourceSite.valueOf(config.optString("sourceSite"))) }

@@ -263,6 +263,20 @@ class SettingsRepository @Inject constructor(
         securePrefs?.edit()?.remove(KEY_USERNAME)?.remove(KEY_PASSWORD)?.apply()
     }
 
+    fun clearLegacyPassword() {
+        val encrypted = securePrefs ?: return
+        val password = runCatching { encrypted.getString(KEY_PASSWORD, "").orEmpty() }.getOrDefault("")
+        if (password.isNotBlank()) {
+            encrypted.edit().putString(KEY_PASSWORD, "").apply()
+        }
+    }
+
+    fun hasSeenTestBuildNotice(): Boolean = prefs.getBoolean(KEY_TEST_BUILD_NOTICE, false)
+
+    fun markTestBuildNoticeSeen() {
+        prefs.edit().putBoolean(KEY_TEST_BUILD_NOTICE, true).apply()
+    }
+
     companion object {
         const val PREFS_NAME = "eh_reader_settings"
         const val KEY_INTERFACE_LANGUAGE = "interface_language"
@@ -298,6 +312,7 @@ class SettingsRepository @Inject constructor(
         private const val KEY_RECENT_SEARCHES = "recent_searches"
         private const val KEY_TAG_HISTORY = "tag_history"
         private const val KEY_LAST_UPDATE_CHECK = "last_update_check"
+        private const val KEY_TEST_BUILD_NOTICE = "test_build_notice_seen"
         private const val DEFAULT_DISK_CACHE_MB = 256
     }
 }

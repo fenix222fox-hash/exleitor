@@ -111,10 +111,10 @@
     <string name="settings_storage_clear_old_desc">Keeps the 5 most recent completed downloads</string>
     <string name="settings_cache_clear_desc">Removes cached thumbnails and images</string>
     <string name="settings_backup_export_desc">Saves favorites, history, and preferences</string>
-    <string name="settings_backup_import_desc">Replaces current data with the chosen file</string>
+    <string name="settings_backup_import_desc">Merges favorites and progress with current data</string>
     <string name="settings_confirm_clear_old">Older completed downloads will be removed. The 5 most recent stay.</string>
     <string name="settings_confirm_clear_cache">The image cache will be cleared. Downloaded pages stay.</string>
-    <string name="settings_confirm_restore">Restore replaces current favorites, history, and preferences.</string>
+    <string name="settings_confirm_restore">Restore merges favorites and progress from the file with current data. Preferences in the file replace the current ones.</string>
     <string name="settings_confirm_action">Confirm</string>
     <string name="settings_about_code">Code on GitHub</string>
     <string name="settings_about_code_desc">Project repository</string>
@@ -149,6 +149,9 @@
     <string name="update_check_failed">Could not check for updates</string>
     <string name="update_download_failed">Could not download the update</string>
     <string name="update_need_install_permission">Allow installs from this app, then tap Download and install again</string>
+    <string name="update_apk_rejected">The downloaded file is not a valid update for this app</string>
+    <string name="test_build_notice_title">Test build</string>
+    <string name="test_build_notice_body">This test build uses a different signature. It cannot update over the stable app, and the stable app cannot update over it. To switch, export a backup in Settings, Downloads and data, uninstall this app, then install the other APK.</string>
     <string name="reader_adjustments">Image adjustments</string>
     <string name="time_just_now">just now</string>
     <string name="time_minutes_ago">%1$d min ago</string>

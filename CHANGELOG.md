@@ -4,6 +4,36 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.7.0] - 2026-12-28
+
+Versão estável. A chave de assinatura mudou: quem usa a 1.6.3 ou um build de teste precisa desinstalar uma vez. Exporte o backup antes, em Ajustes, Downloads e dados.
+
+### Adicionado
+
+- Leitura da direita para a esquerda, zonas de toque, teclas de volume, pré-carga e indicador de página
+- Histórico de busca, buscas salvas com filtros e sugestão de tags
+- Verificação de atualização pelas releases do GitHub
+- Splash na abertura e ícone adaptativo novo
+
+### Alterado
+
+- Redesign Material 3, Ajustes em lista de seções e Biblioteca alinhada
+- Detalhes da galeria com tags agrupadas e ações sem duplicar favorito e download
+- A abertura deixa de esperar cookies criptografados e o agendamento de avisos
+- Importar backup mescla favoritos e progresso, em vez de substituir os dados atuais
+
+### Corrigido
+
+- Favorito e download na tela de detalhes observam a galeria aberta
+- Deep links do ExHentai abrem o catálogo certo e não vazam para a navegação seguinte
+- Pausar um download não sobrescreve um download concluído, e retomar funciona enquanto o worker anterior ainda cancela
+- O progresso do leitor é gravado ao sair
+- O atualizador só baixa APK do GitHub e confere pacote, certificado e versionCode
+- Cookies do WebView são limpos ao concluir ou cancelar o login
+- Senhas antigas salvas deixam de ser usadas
+- O leitor carrega o bloco seguinte mesmo quando o total de páginas ainda é desconhecido
+- Abrir Sobre não fecha mais o app
+
 ## [1.7.0-test.5] - 2026-12-28
 
 ### Adicionado
@@ -55,7 +85,7 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o
 - Estados vazios de Favoritos, Histórico e Downloads ganham ícone
 - Chips selecionados e a barra inferior usam a mesma cor de destaque
 
-## [1.7.0] - 2026-12-28
+## [1.7.0-auditoria] - 2026-12-28
 
 ### Corrigido
 

@@ -1,25 +1,17 @@
 # ExLeitor 1.7.0
 
-## Correções
+> A chave de assinatura mudou. Quem usa a 1.6.3 ou um build de teste precisa desinstalar o app uma vez antes de instalar esta versão. Exporte o backup antes, em Ajustes > Downloads e dados, para manter favoritos e histórico.
 
-- Favorito e status de download na tela de detalhes passam a observar a galeria aberta.
-- Deep links do ExHentai abrem o catálogo correto, inclusive sem barra no final da URL.
-- Falha ao carregar mais em Populares não apaga a lista já carregada.
-- Login pelo formulário do fórum deixa de ser tratado como redirecionamento de autenticação.
-- ExHentai interrompe a operação quando a sessão não pode ser confirmada.
-- Logout também limpa os cookies do WebView.
-- Pausar um download não sobrescreve um download já concluído.
-- Notificações de novas galerias não reiniciam o intervalo a cada abertura do app.
-- Exportação CBZ funciona mesmo sem a linha da galeria na biblioteca.
-- O leitor recebe os argumentos da rota de forma explícita e a rolagem automática chega ao fim da galeria.
+## Desde a 1.6.3
 
-## Interface
+- Redesign Material 3, Ajustes em seções, Biblioteca e leitor revisados
+- Leitura da direita para a esquerda, zonas de toque, teclas de volume e pré-carga
+- Histórico de busca, buscas salvas e sugestão de tags
+- Atualização pelo GitHub, com conferência do APK
+- Ícone novo e abertura com splash, sem a espera antiga dos cookies
+- Correções de favorito, deep link, downloads, login e progresso de leitura
 
-- Tema Material 3 com paleta própria e cores dinâmicas.
-- Tipografia, cards, estados vazios e barra de navegação revisados.
-- Novo ícone adaptativo, com camada monocromática para ícones temáticos.
+## Build
 
-## Repositório
-
-- Notas de versão reunidas em `docs/releases`.
-- CI passa a executar lint e publicar o APK de debug.
+- Versão: 1.7.0 (versionCode 44)
+- APK: `ExLeitor-v1.7.0.apk`

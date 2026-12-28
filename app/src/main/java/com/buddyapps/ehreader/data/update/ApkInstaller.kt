@@ -2,6 +2,7 @@ package com.buddyapps.ehreader.data.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -12,6 +13,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,11 +23,15 @@ class ApkInstaller @Inject constructor(
     private val client: OkHttpClient
 ) {
     suspend fun download(url: String, onProgress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
+        if (!UpdateApkPolicy.isAllowedDownloadUrl(url)) error("blocked update host")
         val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}")
+            val finalUrl = response.request.url.toString()
+            if (!UpdateApkPolicy.isAllowedDownloadUrl(finalUrl)) error("blocked update redirect")
             val body = response.body ?: error("empty")
             val total = body.contentLength()
+            if (total > MAX_APK_BYTES) error("apk too large")
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
             val target = File(dir, "exleitor-update.apk")
             body.byteStream().use { input ->
@@ -35,14 +41,33 @@ class ApkInstaller @Inject constructor(
                     while (true) {
                         val read = input.read(buffer)
                         if (read < 0) break
-                        output.write(buffer, 0, read)
                         readTotal += read
+                        if (readTotal > MAX_APK_BYTES) error("apk too large")
+                        output.write(buffer, 0, read)
                         if (total > 0) onProgress(((readTotal * 100) / total).toInt().coerceIn(0, 100))
                     }
                 }
             }
             target
         }
+    }
+
+    fun verifyDownloadedApk(apk: File, currentVersionCode: Int): Boolean {
+        val flags = if (Build.VERSION.SDK_INT >= 28) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        val archive = context.packageManager.getPackageArchiveInfo(apk.absolutePath, flags) ?: return false
+        if (archive.packageName != context.packageName) return false
+        val apkCode = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode.toInt() else {
+            @Suppress("DEPRECATION")
+            archive.versionCode
+        }
+        if (apkCode <= currentVersionCode) return false
+        val installed = context.packageManager.getPackageInfo(context.packageName, flags)
+        return UpdateApkPolicy.certificatesMatch(certDigests(installed), certDigests(archive))
     }
 
     fun install(apk: File): Boolean {
@@ -59,5 +84,21 @@ class ApkInstaller @Inject constructor(
         }
         context.startActivity(intent)
         return true
+    }
+
+    private fun certDigests(info: android.content.pm.PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= 28) {
+            info.signingInfo?.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        } ?: return emptySet()
+        return signatures.map { signature ->
+            MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
+
+    companion object {
+        private const val MAX_APK_BYTES = 80L * 1024L * 1024L
     }
 }

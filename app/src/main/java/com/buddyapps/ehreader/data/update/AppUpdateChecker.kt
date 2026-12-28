@@ -53,7 +53,8 @@ class AppUpdateChecker @Inject constructor(
                 val apk = assets.firstNotNullOfOrNull { assetElement ->
                     val asset = assetElement.jsonObject
                     val name = asset["name"]?.jsonPrimitive?.content.orEmpty()
-                    if (name.startsWith("ExLeitor-") && name.endsWith(".apk")) asset["browser_download_url"]?.jsonPrimitive?.content else null
+                    val url = asset["browser_download_url"]?.jsonPrimitive?.content.orEmpty()
+                    if (name.startsWith("ExLeitor-") && name.endsWith(".apk") && UpdateApkPolicy.isAllowedDownloadUrl(url)) url else null
                 }
                 if (apk.isNullOrBlank()) continue
                 val newer = when {
