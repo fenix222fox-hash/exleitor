@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -187,7 +188,12 @@ fun SettingsScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (section) {
@@ -309,7 +315,7 @@ fun SettingsScreen(
                             viewModel.setReaderBrightness(if (useSystem) -1f else 0.6f)
                         }
                         SliderBlock(
-                            label = stringResource(R.string.settings_brightness_value, ((if (settings.readerBrightness < 0f) 0.6f else settings.readerBrightness) * 100).toInt()),
+                            label = if (settings.readerBrightness < 0f) stringResource(R.string.settings_brightness_system) else stringResource(R.string.settings_brightness_value, (settings.readerBrightness * 100).toInt()),
                             value = if (settings.readerBrightness < 0f) 0.6f else settings.readerBrightness,
                             range = 0.05f..1f,
                             enabled = settings.readerBrightness >= 0f,
@@ -433,7 +439,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Image(
-                                painter = painterResource(R.mipmap.ic_launcher),
+                                painter = painterResource(R.drawable.ic_about_app),
                                 contentDescription = stringResource(R.string.app_name),
                                 modifier = Modifier.size(64.dp),
                                 contentScale = ContentScale.Fit

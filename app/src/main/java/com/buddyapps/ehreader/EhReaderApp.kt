@@ -48,7 +48,10 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
         diagnosticLogger.record(DiagnosticOperation.APP_START, DiagnosticOutcome.SUCCESS)
         // Reescreve a existência dos downloads já salvos após a mudança de diretório.
         appScope.launch { runCatching { libraryRepository.migrateLegacyDownloadFiles() } }
-        NewGalleryNotificationScheduler.update(this, settingsRepository.settings.value.notifyUpdates)
+        // WorkManager na abertura segura a primeira tela; o agendamento pode esperar o primeiro frame.
+        appScope.launch {
+            NewGalleryNotificationScheduler.update(this@EhReaderApp, settingsRepository.settings.value.notifyUpdates)
+        }
     }
 
     override val workManagerConfiguration: Configuration

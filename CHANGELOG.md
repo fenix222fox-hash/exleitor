@@ -4,6 +4,17 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.7.0-test.4] - 2026-12-28
+
+### Corrigido
+
+- Abrir Sobre não fecha mais o app: o cabeçalho usa um PNG, não o ícone adaptativo
+- A abertura mostra a splash com o ícone em vez de uma tela escura vazia
+- Cookies criptografados e o agendamento de avisos saem do caminho da primeira tela
+- Populares usa a mesma barra de título da Biblioteca
+- A última linha de Downloads e dados respeita a barra de navegação
+- O controle de brilho desativado mostra “Brilho: Sistema”
+
 ## [1.7.0-test.3] - 2026-12-28
 
 ### Alterado
