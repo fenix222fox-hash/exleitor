@@ -37,6 +37,7 @@ enum class EhCategory(
 }
 
 @Serializable
+@androidx.annotation.Keep
 enum class SourceSite(val baseUrl: String, val host: String) {
     E_HENTAI("https://e-hentai.org", "e-hentai.org"),
     EX_HENTAI("https://exhentai.org", "exhentai.org")
@@ -61,8 +62,11 @@ enum class ImageQuality {
 
 enum class ReadingMode {
     HORIZONTAL,
+    HORIZONTAL_RTL,
     VERTICAL
 }
+
+fun ReadingMode.isPaged(): Boolean = this != ReadingMode.VERTICAL
 
 enum class GalleryListLayout(val inlineSet: String) {
     COMPACT("dm_l"),

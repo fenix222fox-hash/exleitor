@@ -1,8 +1,10 @@
 package com.buddyapps.ehreader.ui.reader
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticOperation
 import com.buddyapps.ehreader.data.diagnostics.DiagnosticOutcome
@@ -20,6 +22,7 @@ import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.domain.source.HentaiSource
 import com.buddyapps.ehreader.ui.common.RateLimitController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,16 +49,19 @@ class ReaderViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
     private val diagnostics: DiagnosticLogger,
+    @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
-    private val gid: Long = savedStateHandle.get<Long>("gid") ?: -1L
-    private val token: String = savedStateHandle.get<String>("token") ?: ""
-    private val startPage: Int = savedStateHandle.get<Int>("startPage") ?: 1
-    val galleryTitle: String = savedStateHandle.get<String>("title").orEmpty()
-    private val knownPageCount: Int = savedStateHandle.get<Int>("pageCount") ?: 0
-    private val offlineOnly: Boolean = savedStateHandle.get<Boolean>("offlineOnly") ?: false
-    private val currentSite: SourceSite = runCatching { SourceSite.valueOf(savedStateHandle.get<String>("sourceSite") ?: "E_HENTAI") }.getOrDefault(SourceSite.E_HENTAI)
+    private var gid: Long = savedStateHandle.get<Long>("gid") ?: -1L
+    private var token: String = savedStateHandle.get<String>("token") ?: ""
+    private var startPage: Int = savedStateHandle.get<Int>("startPage") ?: 1
+    var galleryTitle: String = savedStateHandle.get<String>("title").orEmpty()
+        private set
+    private var knownPageCount: Int = savedStateHandle.get<Int>("pageCount") ?: 0
+    private var offlineOnly: Boolean = savedStateHandle.get<Boolean>("offlineOnly") ?: false
+    private var currentSite: SourceSite = runCatching { SourceSite.valueOf(savedStateHandle.get<String>("sourceSite") ?: "E_HENTAI") }.getOrDefault(SourceSite.E_HENTAI)
+    private var bound = gid > 0L && token.isNotBlank()
 
     private val _uiState = MutableStateFlow(
         ReaderUiState(
@@ -83,6 +89,38 @@ class ReaderViewModel @Inject constructor(
     )
 
     init {
+        if (bound) startReading()
+    }
+
+    fun bind(
+        gid: Long,
+        token: String,
+        title: String,
+        startPage: Int,
+        pageCount: Int,
+        sourceSite: SourceSite,
+        offlineOnly: Boolean
+    ) {
+        if (bound && this.gid == gid && this.token == token && this.offlineOnly == offlineOnly) return
+        this.gid = gid
+        this.token = token
+        this.galleryTitle = title
+        this.startPage = startPage
+        this.knownPageCount = pageCount
+        this.currentSite = sourceSite
+        this.offlineOnly = offlineOnly
+        bound = gid > 0L && token.isNotBlank()
+        loadedPages.clear()
+        loadedChunks.clear()
+        resolvingPages.clear()
+        hasMore = true
+        failedChunkIndex = null
+        chunkJob?.cancel()
+        pendingChunkIndex = null
+        if (bound) startReading()
+    }
+
+    private fun startReading() {
         viewModelScope.launch {
             val offline = runCatching { library.getOfflinePages(gid) }.getOrDefault(emptyList())
             offline.forEach { loadedPages[it.pageNumber] = it }
@@ -98,7 +136,7 @@ class ReaderViewModel @Inject constructor(
                 readingMode = settings.settings.value.readingMode,
                 pages = sortedPages(),
                 state = if (offlineOnly && knownPageCount > offline.size) {
-                    UiState.Error(SourceError.Unknown("Algumas páginas baixadas não estão disponíveis neste dispositivo."))
+                    UiState.Error(SourceError.Unknown(context.getString(R.string.reader_offline_pages_missing)))
                 } else if (offlineComplete || offlineOnly && offline.isNotEmpty()) UiState.Success(sortedPages()) else if (offlineOnly) UiState.Empty else UiState.Loading,
                 endReached = offlineComplete || offlineOnly
             )
@@ -175,6 +213,8 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun setReaderBrightness(value: Float) = settings.updateReaderBrightness(value)
+    fun setImageSaturation(value: Float) = settings.updateImageSaturation(value)
+    fun setImageContrast(value: Float) = settings.updateImageContrast(value)
     fun setAutoScrollSeconds(value: Int) = settings.updateAutoScrollSeconds(value)
 
     fun setReadingMode(mode: ReadingMode) {

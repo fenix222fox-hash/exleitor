@@ -3,10 +3,13 @@ package com.buddyapps.ehreader
 import android.os.Bundle
 import android.content.Context
 import android.content.res.Configuration
+import android.view.KeyEvent
 import java.util.Locale
+import com.buddyapps.ehreader.ui.reader.ReaderVolumeKeys
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.getValue
 import com.buddyapps.ehreader.data.settings.SettingsRepository
 import javax.inject.Inject
@@ -29,7 +32,27 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(localized)
     }
 
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (handleReaderVolumeKey(keyCode, event, turnPage = true)) return true
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (handleReaderVolumeKey(keyCode, event, turnPage = false)) return true
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun handleReaderVolumeKey(keyCode: Int, event: KeyEvent, turnPage: Boolean): Boolean {
+        val volumeKey = keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP
+        if (!volumeKey || !ReaderVolumeKeys.isActive()) return false
+        if (turnPage && event.repeatCount == 0) {
+            ReaderVolumeKeys.turn(forward = keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+        }
+        return true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {

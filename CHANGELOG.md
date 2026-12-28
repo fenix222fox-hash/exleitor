@@ -1,0 +1,87 @@
+# Changelog
+
+Todas as mudanças relevantes deste projeto ficam registradas aqui.
+
+O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
+
+## [1.7.0-test.5] - 2026-12-28
+
+### Adicionado
+
+- Leitura da direita para a esquerda, zonas de toque, teclas de volume e pré-carga
+- Histórico de busca, buscas salvas com filtros e sugestão de tags
+- Verificação de atualização pelas releases do GitHub
+
+### Corrigido
+
+- A última linha de Downloads e dados não fica mais sob a barra de navegação
+- Detalhes da galeria sem ações duplicadas, com idioma localizado e tags agrupadas
+- README com o ícone novo e capturas censuradas do build de teste
+- As teclas de volume viram a página no leitor, quando a opção está ligada
+
+## [1.7.0-test.4] - 2026-12-28
+
+### Corrigido
+
+- Abrir Sobre não fecha mais o app: o cabeçalho usa um PNG, não o ícone adaptativo
+- A abertura mostra a splash com o ícone em vez de uma tela escura vazia
+- Cookies criptografados e o agendamento de avisos saem do caminho da primeira tela
+- Populares usa a mesma barra de título da Biblioteca
+- A última linha de Downloads e dados respeita a barra de navegação
+- O controle de brilho desativado mostra “Brilho: Sistema”
+
+## [1.7.0-test.3] - 2026-12-28
+
+### Alterado
+
+- Cards de Ajustes ficam contínuos, com divisórias finas
+- Sliders usam a cor de destaque do app
+- Leitor em tela cheia, com scrubber e botões de modo, rolagem e ajustes
+- Brilho do sistema vira um interruptor; cache de disco usa tamanhos fixos
+- Downloads e dados usam linhas de ação, com confirmação nas ações destrutivas
+- Sobre mostra ícone, versão e links sem URL crua
+- Cards da busca usam coração para favorito e data relativa
+- Filtro da biblioteca fica na mesma linha da ordenação
+
+## [1.7.0-test.2] - 2026-12-28
+
+### Alterado
+
+- Ajustes passam a ser uma lista de seções, sem chips cortados
+- Opções curtas usam botões segmentados; idioma abre um diálogo
+- Conta mostra o estado da sessão com ícone e cor
+- Biblioteca alinha título e ajustes na mesma barra
+- Filtros da biblioteca ficam em uma linha, com folha inferior
+- Estados vazios de Favoritos, Histórico e Downloads ganham ícone
+- Chips selecionados e a barra inferior usam a mesma cor de destaque
+
+## [1.7.0] - 2026-12-28
+
+### Corrigido
+
+- Favorito e status de download na tela de detalhes passam a observar a galeria aberta
+- Deep links do ExHentai abrem o catálogo correto, inclusive sem barra no final da URL
+- Falha ao carregar mais em Populares não apaga a lista já carregada
+- Login pelo formulário do fórum deixa de ser tratado como redirecionamento de autenticação
+- ExHentai interrompe a operação quando a sessão não pode ser confirmada
+- Logout também limpa os cookies do WebView
+- Pausar um download não sobrescreve um download já concluído
+- Notificações de novas galerias não reiniciam o intervalo a cada abertura do app
+- Exportação CBZ funciona mesmo sem a linha da galeria na biblioteca
+- O leitor recebe os argumentos da rota de forma explícita
+- A rolagem automática vertical chega ao fim da galeria
+
+### Alterado
+
+- Tema Material 3 com paleta própria e cores dinâmicas
+- Tipografia, cards, estados vazios e barra de navegação revisados
+- Novo ícone adaptativo, com camada monocromática
+- README, changelog, templates de issue/PR e workflow de release
+
+### Notas
+
+- Builds de teste da 1.7.0 são publicados como pre-release até a versão final
+
+## Versões anteriores
+
+As notas das versões 1.5.5 a 1.6.3 estão em [`docs/releases`](docs/releases).

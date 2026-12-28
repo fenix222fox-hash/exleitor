@@ -37,6 +37,9 @@ class PopularViewModel @Inject constructor(private val source: HentaiSource, pri
     val isLoadingMore: StateFlow<Boolean> = _isLoadingMore.asStateFlow()
     private val _endReached = MutableStateFlow(false)
     val endReached: StateFlow<Boolean> = _endReached.asStateFlow()
+    private val _loadMoreError = MutableStateFlow<SourceError?>(null)
+    val loadMoreError: StateFlow<SourceError?> = _loadMoreError.asStateFlow()
+    fun consumeLoadMoreError() { _loadMoreError.value = null }
     private var cursor: String? = null
     private var loadJob: Job? = null
     private var loadGeneration: Long = 0L
@@ -89,16 +92,29 @@ class PopularViewModel @Inject constructor(private val source: HentaiSource, pri
             } catch (e: SourceException) {
                 if (generation != loadGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.POPULAR, e.error.toDiagnosticOutcome())
-                _state.value = UiState.Error(e.error, (e.error as? SourceError.RateLimited)?.retryAfterSeconds)
-                rateLimit.handle(e.error)
+                if (refresh || _state.value !is UiState.Success) {
+                    _state.value = UiState.Error(e.error, (e.error as? SourceError.RateLimited)?.retryAfterSeconds)
+                    rateLimit.handle(e.error)
+                } else {
+                    _loadMoreError.value = e.error
+                    if (e.error is SourceError.RateLimited) rateLimit.handle(e.error)
+                }
             } catch (e: IOException) {
                 if (generation != loadGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.POPULAR, DiagnosticOutcome.OFFLINE)
-                _state.value = UiState.Error(SourceError.Offline)
+                if (refresh || _state.value !is UiState.Success) {
+                    _state.value = UiState.Error(SourceError.Offline)
+                } else {
+                    _loadMoreError.value = SourceError.Offline
+                }
             } catch (e: Exception) {
                 if (generation != loadGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.POPULAR, DiagnosticOutcome.ERROR)
-                _state.value = UiState.Error(SourceError.Unknown(e.message.orEmpty()))
+                if (refresh || _state.value !is UiState.Success) {
+                    _state.value = UiState.Error(SourceError.Unknown(e.message.orEmpty()))
+                } else {
+                    _loadMoreError.value = SourceError.Unknown(e.message.orEmpty())
+                }
             } finally {
                 if (generation == loadGeneration) {
                     _isRefreshing.value = false

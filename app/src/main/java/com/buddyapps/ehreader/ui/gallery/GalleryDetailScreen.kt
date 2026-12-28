@@ -70,6 +70,9 @@ import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.ui.common.UiStateContent
 import com.buddyapps.ehreader.ui.common.displayLabel
+import com.buddyapps.ehreader.ui.common.displayLanguageLabel
+import com.buddyapps.ehreader.ui.common.relativePostedAt
+import com.buddyapps.ehreader.domain.model.GalleryTag
 import com.buddyapps.ehreader.ui.common.placeholderShimmer
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -271,7 +274,7 @@ private fun DetailContent(
                                 Text(detail.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             Text(
-                                text = listOf(detail.uploader, relativeDate(detail.postedAt)).filter(String::isNotBlank).joinToString(" · "),
+                                text = listOf(detail.uploader, relativePostedAt(detail.postedAt)).filter(String::isNotBlank).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -285,26 +288,7 @@ private fun DetailContent(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        DetailAction(
-                            modifier = Modifier.weight(1f),
-                            icon = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            label = stringResource(if (isFavorite) R.string.detail_unfavorite else R.string.detail_favorite),
-                            tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            onClick = onFavorite
-                        )
-                        val downloadLabel = when (downloadState?.status) {
-                            DownloadStatus.COMPLETED -> stringResource(R.string.detail_downloaded_short)
-                            DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> stringResource(R.string.detail_downloading_short)
-                            DownloadStatus.PAUSED -> stringResource(R.string.detail_download_paused)
-                            else -> stringResource(R.string.detail_download)
-                        }
-                        DetailAction(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Filled.DownloadForOffline,
-                            label = downloadLabel,
-                            onClick = onDownload
-                        )
-                        DetailAction(modifier = Modifier.weight(1f), icon = Icons.Filled.OpenInBrowser, label = stringResource(R.string.detail_open_browser), onClick = onOpenBrowser)
+                        DetailAction(modifier = Modifier.weight(1f), icon = Icons.Filled.OpenInBrowser, label = stringResource(R.string.detail_open_browser_short), onClick = onOpenBrowser)
                         DetailAction(modifier = Modifier.weight(1f), icon = Icons.Filled.Share, label = stringResource(R.string.detail_share), onClick = onShare)
                     }
                 }
@@ -322,7 +306,7 @@ private fun DetailContent(
                 ) {
                     DetailStat(R.string.detail_page_count_label, detail.pageCount.toString(), Modifier.weight(1f))
                     DetailStat(R.string.detail_file_size_short, detail.fileSize.ifBlank { "—" }, Modifier.weight(1.1f))
-                    DetailStat(R.string.detail_language, detail.language.ifBlank { "—" }, Modifier.weight(1f))
+                    DetailStat(R.string.detail_language, detail.language.ifBlank { "—" }.displayLanguageLabel(), Modifier.weight(1f))
                     DetailStat(R.string.detail_rating, stringResource(R.string.detail_rating_compact, detail.rating), Modifier.weight(0.9f))
                 }
             }
@@ -330,8 +314,8 @@ private fun DetailContent(
 
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                AssistChip(onClick = {}, enabled = false, label = { Text(detail.category.displayLabel()) })
-                if (detail.language.isNotBlank()) AssistChip(onClick = {}, enabled = false, label = { Text(detail.language) })
+                InfoChip(detail.category.displayLabel())
+                if (detail.language.isNotBlank()) InfoChip(detail.language.displayLanguageLabel())
             }
         }
 
@@ -339,12 +323,15 @@ private fun DetailContent(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.detail_tags), style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        detail.tags.forEach { tag ->
-                            AssistChip(
-                                onClick = { onSearchByTag(tag.fullTag) },
-                                label = { Text(tag.fullTag, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            )
+                    groupTags(detail.tags).forEach { (namespace, tags) ->
+                        Text(tagGroupLabel(namespace), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            tags.forEach { tag ->
+                                AssistChip(
+                                    onClick = { onSearchByTag(tag.fullTag) },
+                                    label = { Text(tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                )
+                            }
                         }
                     }
                 }
@@ -425,15 +412,38 @@ private fun DetailStat(labelRes: Int, value: String, modifier: Modifier = Modifi
     }
 }
 
-/** Formata a data de publicação (mostra a original se não puder parsear). */
 @Composable
-private fun relativeDate(postedAt: String): String {
-    if (postedAt.isBlank()) return postedAt
-    val context = androidx.compose.ui.platform.LocalContext.current
-    return try {
-        val millis = java.lang.Long.parseLong(postedAt)
-        android.text.format.DateFormat.getDateFormat(context).format(java.util.Date(millis))
-    } catch (_: NumberFormatException) {
-        postedAt
+private fun InfoChip(text: String) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    ) {
+        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
     }
 }
+
+private val tagGroupOrder = listOf("artist", "group", "parody", "character", "female", "male", "other")
+
+fun groupTags(tags: List<GalleryTag>): List<Pair<String, List<GalleryTag>>> {
+    val grouped = tags.groupBy { tag ->
+        when (tag.namespace.lowercase()) {
+            "artist", "group", "parody", "character", "female", "male" -> tag.namespace.lowercase()
+            else -> "other"
+        }
+    }
+    return tagGroupOrder.mapNotNull { key -> grouped[key]?.let { key to it } }
+}
+
+@Composable
+private fun tagGroupLabel(namespace: String): String = stringResource(
+    when (namespace) {
+        "artist" -> R.string.tag_group_artist
+        "group" -> R.string.tag_group_group
+        "parody" -> R.string.tag_group_parody
+        "character" -> R.string.tag_group_character
+        "female" -> R.string.tag_group_female
+        "male" -> R.string.tag_group_male
+        else -> R.string.tag_group_other
+    }
+)

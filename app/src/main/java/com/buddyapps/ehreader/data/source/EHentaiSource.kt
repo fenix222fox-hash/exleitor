@@ -2,6 +2,7 @@ package com.buddyapps.ehreader.data.source
 
 import android.util.LruCache
 import com.buddyapps.ehreader.data.network.AuthRepository
+import com.buddyapps.ehreader.data.network.LoginResult
 import com.buddyapps.ehreader.data.network.RequestCoordinator
 import com.buddyapps.ehreader.data.parser.EHentaiParser
 import com.buddyapps.ehreader.data.settings.SettingsRepository
@@ -43,7 +44,11 @@ class EHentaiSource @Inject constructor(
 
     /** ExHentai exige sessão: tenta reautenticar com as credenciais salvas antes de falhar. */
     private suspend fun ensureSiteAuth(site: SourceSite) {
-        if (site == SourceSite.EX_HENTAI) authRepository.ensureAuthenticated()
+        if (site != SourceSite.EX_HENTAI) return
+        when (val result = authRepository.ensureAuthenticated()) {
+            is LoginResult.Failure -> throw SourceException(result.error, result.message)
+            is LoginResult.Success -> Unit
+        }
     }
 
     override suspend fun search(filter: SearchFilter, cursor: String?): PagedGalleryResult {

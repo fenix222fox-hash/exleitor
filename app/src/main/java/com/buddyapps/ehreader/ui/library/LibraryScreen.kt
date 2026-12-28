@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -27,7 +28,12 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -133,13 +139,14 @@ fun LibraryScreen(
     androidx.compose.runtime.LaunchedEffect(gridMode, columns) {
         libraryPrefs.edit().putBoolean("grid", gridMode).putInt("columns", columns).apply()
     }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    val activeFilterCount = listOf(language != null, categoryFilter != null, unreadOnly).count { it }
 
     fun shareSelection() {
         val links = when (selectedTab) {
             0 -> ui.favorites.map { it.gallery }.filter { it.gid in selected }.map { "${it.title}\nhttps://${it.sourceSite.host}/g/${it.gid}/${it.token}/" }
             1 -> ui.history.map { it.gallery }.filter { it.gid in selected }.map { "${it.title}\nhttps://${it.sourceSite.host}/g/${it.gid}/${it.token}/" }
-            else -> ui.downloads.filter { it.gid in selected }.map { "${it.title}\nhttps://e-hentai.org/g/${it.gid}/${it.token}/" }
+            else -> ui.downloads.filter { it.gid in selected }.map { "${it.title}\nhttps://${it.sourceSite.host}/g/${it.gid}/${it.token}/" }
         }
         if (links.isEmpty()) return
         val text = links.joinToString("\n")
@@ -184,13 +191,12 @@ fun LibraryScreen(
     }.toSet()
 
     Scaffold(
-        modifier = modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            LargeTopAppBar(
+            androidx.compose.material3.TopAppBar(
                 title = { Text(if (selected.isEmpty()) stringResource(R.string.tab_library) else stringResource(R.string.library_selected_count, selected.size)) },
-                scrollBehavior = scrollBehavior,
                 actions = {
                     if (selected.isNotEmpty()) {
                         TextButton(onClick = { selected = allCurrentIds }) { Text(stringResource(R.string.library_select_all)) }
@@ -213,57 +219,54 @@ fun LibraryScreen(
                 }
             }
 
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(stringResource(R.string.library_filter_hint)) })
-                    Box {
-                        TextButton(onClick = { sortMenu = true }) { Text(stringResource(sort.label())) }
-                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                            LibrarySort.entries.forEach { value -> DropdownMenuItem(text = { Text(stringResource(value.label())) }, onClick = { sort = value; sortMenu = false }) }
-                        }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.library_filter_hint)) }
+                )
+                Box {
+                    IconButton(onClick = { sortMenu = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(sort.label()))
                     }
-                    IconButton(onClick = { gridMode = !gridMode }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Icon(if (gridMode) Icons.AutoMirrored.Filled.List else Icons.Filled.GridView, contentDescription = stringResource(if (gridMode) R.string.library_view_list else R.string.library_view_grid))
-                    }
-                    if (gridMode) Box {
-                        TextButton(onClick = { columnsMenu = true }) { Text(stringResource(R.string.library_columns, columns)) }
-                        DropdownMenu(expanded = columnsMenu, onDismissRequest = { columnsMenu = false }) {
-                            (2..4).forEach { value -> DropdownMenuItem(text = { Text(stringResource(R.string.library_columns, value)) }, onClick = { columns = value; columnsMenu = false }) }
-                        }
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        LibrarySort.entries.forEach { value -> DropdownMenuItem(text = { Text(stringResource(value.label())) }, onClick = { sort = value; sortMenu = false }) }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box {
-                        FilterChip(selected = language != null, onClick = { languageMenu = true }, label = { Text(when (language) {
-                            "English" -> stringResource(R.string.language_english)
-                            "Japanese" -> stringResource(R.string.language_japanese)
-                            "Portuguese" -> stringResource(R.string.language_portuguese)
-                            "Spanish" -> stringResource(R.string.language_spanish)
-                            else -> stringResource(R.string.library_filter_all_languages)
-                        }) })
-                        DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
-                            listOf(null to R.string.library_filter_all_languages, "English" to R.string.language_english, "Japanese" to R.string.language_japanese, "Portuguese" to R.string.language_portuguese, "Spanish" to R.string.language_spanish).forEach { (code, label) ->
-                                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { language = code; languageMenu = false })
-                            }
-                        }
-                    }
-                    if (selected.isNotEmpty()) TextButton(onClick = { selected = emptySet() }) { Text(stringResource(R.string.library_clear_selection)) }
+                IconButton(onClick = { gridMode = !gridMode }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(if (gridMode) Icons.AutoMirrored.Filled.List else Icons.Filled.GridView, contentDescription = stringResource(if (gridMode) R.string.library_view_list else R.string.library_view_grid))
                 }
-
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box {
-                        FilterChip(selected = categoryFilter != null, onClick = { categoryMenu = true }, label = { Text(categoryFilter?.apiName ?: stringResource(R.string.library_filter_all_categories)) })
-                        DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.library_filter_all_categories)) }, onClick = { categoryFilter = null; categoryMenu = false })
-                            EhCategory.entries.forEach { cat ->
-                                DropdownMenuItem(
-                                    text = { Text(cat.apiName) },
-                                    onClick = { categoryFilter = cat; categoryMenu = false }
-                                )
-                            }
-                        }
+                androidx.compose.material3.BadgedBox(
+                    badge = {
+                        if (activeFilterCount > 0) androidx.compose.material3.Badge { Text(activeFilterCount.toString()) }
                     }
-                    FilterChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly }, label = { Text(stringResource(R.string.library_filter_unread_only)) })
+                ) {
+                    IconButton(onClick = { filtersOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Filled.FilterList, contentDescription = stringResource(R.string.library_filters))
+                    }
                 }
+                if (gridMode) Box {
+                    IconButton(onClick = { columnsMenu = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(columns.toString(), style = MaterialTheme.typography.labelLarge)
+                    }
+                    DropdownMenu(expanded = columnsMenu, onDismissRequest = { columnsMenu = false }) {
+                        (2..4).forEach { value -> DropdownMenuItem(text = { Text(stringResource(R.string.library_columns, value)) }, onClick = { columns = value; columnsMenu = false }) }
+                    }
+                }
+            }
+            if (activeFilterCount > 0) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (language != null) com.buddyapps.ehreader.ui.common.AccentFilterChip(true, { language = null }, language.orEmpty())
+                    if (categoryFilter != null) com.buddyapps.ehreader.ui.common.AccentFilterChip(true, { categoryFilter = null }, categoryFilter!!.displayLabel())
+                    if (unreadOnly) com.buddyapps.ehreader.ui.common.AccentFilterChip(true, { unreadOnly = false }, stringResource(R.string.library_filter_unread_only))
+                }
+            }
 
             when (selectedTab) {
                 0 -> {
@@ -272,7 +275,8 @@ fun LibraryScreen(
                     GalleryCollection(
                         rows = sortRows(filteredFavs), emptyMessage = R.string.library_empty_favorites,
                         selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
-                        onOpen = { onOpenGallery(it.gid, it.token, it.sourceSite) }, onSearch = onSearch, onPopular = onPopular
+                        onOpen = { onOpenGallery(it.gid, it.token, it.sourceSite) }, onSearch = onSearch, onPopular = onPopular,
+                        emptyIcon = Icons.Filled.FavoriteBorder
                     )
                 }
                 1 -> {
@@ -281,11 +285,12 @@ fun LibraryScreen(
                     GalleryCollection(
                         rows = sortRows(filteredHist), emptyMessage = R.string.library_empty_history,
                         selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
-                        onOpen = { onOpenGallery(it.gid, it.token, it.sourceSite) }, onSearch = onSearch, onPopular = onPopular
+                        onOpen = { onOpenGallery(it.gid, it.token, it.sourceSite) }, onSearch = onSearch, onPopular = onPopular,
+                        emptyIcon = Icons.Filled.History
                     )
                 }
                 else -> {
-                    if (filteredDownloads.isEmpty()) EmptyActions(R.string.library_empty_downloads, onSearch, onPopular)
+                    if (filteredDownloads.isEmpty()) EmptyActions(R.string.library_empty_downloads, onSearch, onPopular, Icons.Filled.Download)
                     else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(filteredDownloads, key = { it.gid }) { item ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -309,6 +314,33 @@ fun LibraryScreen(
         }
     }
 
+    if (filtersOpen) {
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { filtersOpen = false }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.library_filters), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.library_filter_language), style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(null to R.string.library_filter_all_languages, "English" to R.string.language_english, "Japanese" to R.string.language_japanese, "Portuguese" to R.string.language_portuguese, "Spanish" to R.string.language_spanish).forEach { (code, label) ->
+                        com.buddyapps.ehreader.ui.common.AccentFilterChip(language == code, { language = code }, stringResource(label))
+                    }
+                }
+                Text(stringResource(R.string.library_filter_all_categories), style = MaterialTheme.typography.titleSmall)
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { com.buddyapps.ehreader.ui.common.AccentFilterChip(categoryFilter == null, { categoryFilter = null }, stringResource(R.string.library_filter_all_categories)) }
+                    items(EhCategory.entries.size) { index ->
+                        val cat = EhCategory.entries[index]
+                        com.buddyapps.ehreader.ui.common.AccentFilterChip(categoryFilter == cat, { categoryFilter = cat }, cat.displayLabel())
+                    }
+                }
+                com.buddyapps.ehreader.ui.common.AccentFilterChip(unreadOnly, { unreadOnly = !unreadOnly }, stringResource(R.string.library_filter_unread_only))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { language = null; categoryFilter = null; unreadOnly = false }) { Text(stringResource(R.string.library_filters_clear)) }
+                    Button(onClick = { filtersOpen = false }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.library_filters_apply)) }
+                }
+            }
+        }
+    }
+
     if (pendingDelete) AlertDialog(
         onDismissRequest = { pendingDelete = false },
         title = { Text(stringResource(R.string.library_delete_selected_title)) },
@@ -322,13 +354,14 @@ fun LibraryScreen(
 @Composable
 private fun GalleryCollection(
     rows: List<GallerySummary>, emptyMessage: Int, selected: Set<Long>, gridMode: Boolean, columns: Int,
-    onToggle: (Long) -> Unit, onOpen: (GallerySummary) -> Unit, onSearch: () -> Unit, onPopular: () -> Unit
+    onToggle: (Long) -> Unit, onOpen: (GallerySummary) -> Unit, onSearch: () -> Unit, onPopular: () -> Unit,
+    emptyIcon: androidx.compose.ui.graphics.vector.ImageVector
 ) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val responsiveColumns = columns.coerceAtMost((screenWidth / 160).coerceIn(1, 4))
     if (rows.isEmpty()) {
-        EmptyActions(emptyMessage, onSearch, onPopular)
+        EmptyActions(emptyMessage, onSearch, onPopular, emptyIcon)
         return
     }
     if (gridMode) {
@@ -358,9 +391,14 @@ private fun GalleryCollection(
 }
 
 @Composable
-private fun EmptyActions(message: Int, onSearch: () -> Unit, onPopular: () -> Unit) {
+private fun EmptyActions(message: Int, onSearch: () -> Unit, onPopular: () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text(stringResource(message), style = MaterialTheme.typography.bodyLarge)
+        androidx.compose.material3.Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(88.dp)) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(40.dp))
+            }
+        }
+        Text(stringResource(message), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 16.dp)) {
             Button(onClick = onSearch) { Text(stringResource(R.string.tab_search)) }
             Button(onClick = onPopular) { Text(stringResource(R.string.tab_popular)) }

@@ -100,13 +100,11 @@ class PersistentCookieJar @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Any()
     private val cookiesByKey = LinkedHashMap<String, Cookie>()
-
-    init {
-        loadFromPrefs()
-    }
+    private var loaded = false
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         synchronized(lock) {
+            ensureLoaded()
             val now = System.currentTimeMillis()
             for (cookie in cookies) {
                 val key = cookieKey(cookie)
@@ -122,6 +120,7 @@ class PersistentCookieJar @Inject constructor(
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         synchronized(lock) {
+            ensureLoaded()
             val now = System.currentTimeMillis()
             val expired = cookiesByKey.entries.filter { isExpired(it.value, now) }.map { it.key }
             if (expired.isNotEmpty()) {
@@ -147,8 +146,9 @@ class PersistentCookieJar @Inject constructor(
                         .path("/")
                         .build()
                 }
-                if (url.host.endsWith("exhentai.org")) {
-                    // Propagate ipb_* auth cookies from e-hentai.org if ExHentai needs them
+                if (url.host.endsWith("e-hentai.org") || url.host.endsWith("exhentai.org")) {
+                    // Cookies de login do fórum precisam acompanhar os dois catálogos.
+                    val targetDomain = if (url.host.endsWith("exhentai.org")) "exhentai.org" else "e-hentai.org"
                     val authCookies = cookiesByKey.values.filter {
                         it.name == "ipb_member_id" || it.name == "ipb_pass_hash"
                     }
@@ -156,7 +156,7 @@ class PersistentCookieJar @Inject constructor(
                         val propagated = Cookie.Builder()
                             .name(auth.name)
                             .value(auth.value)
-                            .domain("exhentai.org")
+                            .domain(targetDomain)
                             .path(auth.path)
                         if (auth.expiresAt != SESSION_COOKIE_EXPIRY) propagated.expiresAt(auth.expiresAt)
                         if (auth.secure) propagated.secure()
@@ -174,6 +174,7 @@ class PersistentCookieJar @Inject constructor(
     fun importBrowserCookies(cookieHeaders: Map<String, String>) {
         val collected = BrowserAuthCookieParser.parse(cookieHeaders)
         synchronized(lock) {
+            ensureLoaded()
             collected.forEach { cookie -> cookiesByKey[cookieKey(cookie)] = cookie }
             persistToPrefs()
         }
@@ -181,6 +182,7 @@ class PersistentCookieJar @Inject constructor(
 
     fun hasValidAuthCookies(): Boolean {
         synchronized(lock) {
+            ensureLoaded()
             val memberId = getCookieValue("ipb_member_id")
             val passHash = getCookieValue("ipb_pass_hash")
             return !memberId.isNullOrBlank() && memberId != "0" && !passHash.isNullOrBlank()
@@ -188,6 +190,7 @@ class PersistentCookieJar @Inject constructor(
     }
 
     fun authExpirationTime(): Long? = synchronized(lock) {
+        ensureLoaded()
         val now = System.currentTimeMillis()
         cookiesByKey.values.filter { it.name in setOf("ipb_member_id", "ipb_pass_hash") && !CookieExpiryPolicy.isSession(it.expiresAt) && it.expiresAt > now }
             .minOfOrNull { it.expiresAt }
@@ -195,12 +198,14 @@ class PersistentCookieJar @Inject constructor(
 
     fun getMemberId(): String {
         synchronized(lock) {
+            ensureLoaded()
             return getCookieValue("ipb_member_id").orEmpty()
         }
     }
 
     fun hasExHentaiCookie(): Boolean {
         synchronized(lock) {
+            ensureLoaded()
             val igneous = getCookieValue("igneous")
             return hasValidAuthCookies() && !igneous.isNullOrBlank() && igneous != "mystery"
         }
@@ -208,6 +213,7 @@ class PersistentCookieJar @Inject constructor(
 
     fun clearAuthCookies() {
         synchronized(lock) {
+            ensureLoaded()
             val authNames = setOf("ipb_member_id", "ipb_pass_hash", "igneous", "ipb_session_id", "sk")
             val keysToRemove = cookiesByKey.entries
                 .filter { it.value.name in authNames }
@@ -227,6 +233,12 @@ class PersistentCookieJar @Inject constructor(
 
     private fun isExpired(cookie: Cookie, now: Long): Boolean =
         !CookieExpiryPolicy.isValid(cookie.expiresAt, now)
+
+    private fun ensureLoaded() {
+        if (loaded) return
+        loaded = true
+        loadFromPrefs()
+    }
 
     private fun loadFromPrefs() {
         val prefs = settingsRepository.getEncryptedPrefs() ?: return
@@ -257,6 +269,7 @@ class PersistentCookieJar @Inject constructor(
         if (changed || raw != primary) persistToPrefs()
     }
 
+    @Suppress("ApplySharedPref")
     private fun persistToPrefs() {
         val stored = cookiesByKey.values.map { StoredCookie.from(it) }
         val raw = json.encodeToString(stored)
@@ -267,7 +280,8 @@ class PersistentCookieJar @Inject constructor(
             editor.putString(KEY_COOKIES_BACKUP, previous)
         }
         editor.putString(KEY_COOKIES_JSON, raw)
-        editor.apply()
+        // commit() evita perder a sessão se o processo morrer logo após o login.
+        editor.commit()
     }
 
     companion object {

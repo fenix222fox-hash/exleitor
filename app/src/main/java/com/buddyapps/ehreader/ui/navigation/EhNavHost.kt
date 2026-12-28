@@ -10,6 +10,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -18,6 +21,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -76,8 +81,33 @@ sealed interface EhRoute {
 fun EhReaderRoot(
     settings: AppSettings,
     modifier: Modifier = Modifier,
-    navController: NavHostController = rememberNavController()
+    navController: NavHostController = rememberNavController(),
+    updateViewModel: com.buddyapps.ehreader.ui.update.UpdateViewModel = androidx.hilt.navigation.compose.hiltViewModel()
 ) {
+    val availableUpdate by updateViewModel.available.collectAsStateWithLifecycle()
+    val updateProgress by updateViewModel.progress.collectAsStateWithLifecycle()
+    val updateMessage by updateViewModel.message.collectAsStateWithLifecycle()
+    val updateContext = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { updateViewModel.check(manual = false) }
+    androidx.compose.runtime.LaunchedEffect(updateMessage) {
+        val res = updateMessage ?: return@LaunchedEffect
+        android.widget.Toast.makeText(updateContext, updateContext.getString(res), android.widget.Toast.LENGTH_SHORT).show()
+        updateViewModel.consumeMessage()
+    }
+    availableUpdate?.let { update ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = updateViewModel::dismiss,
+            title = { androidx.compose.material3.Text(stringResource(R.string.update_available, update.tag)) },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    androidx.compose.material3.Text(update.notes.take(600))
+                    updateProgress?.let { progress -> androidx.compose.material3.Text(stringResource(R.string.update_progress, progress)) }
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = updateViewModel::downloadAndInstall) { androidx.compose.material3.Text(stringResource(R.string.update_download)) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = updateViewModel::dismiss) { androidx.compose.material3.Text(stringResource(R.string.cd_close)) } }
+        )
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val showBottomBar = destination?.let { dest ->
@@ -97,6 +127,11 @@ fun EhReaderRoot(
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 ) {
+                    val navColors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primary
+                    )
                     NavigationBarItem(
                         selected = destination?.hasRoute<EhRoute.Search>() == true || destination?.hasRoute<EhRoute.SearchWithTag>() == true,
                         onClick = {
@@ -107,12 +142,14 @@ fun EhReaderRoot(
                             }
                         },
                         icon = {
+                            val selected = destination?.hasRoute<EhRoute.Search>() == true || destination?.hasRoute<EhRoute.SearchWithTag>() == true
                             Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = null
+                                imageVector = if (selected) Icons.Filled.Search else Icons.Outlined.Search,
+                                contentDescription = stringResource(R.string.tab_search)
                             )
                         },
                         label = { Text(stringResource(R.string.tab_search)) },
+                        colors = navColors,
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
                     NavigationBarItem(
@@ -125,12 +162,14 @@ fun EhReaderRoot(
                             }
                         },
                         icon = {
+                            val selected = destination?.hasRoute<EhRoute.Popular>() == true
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.TrendingUp,
-                                contentDescription = null
+                                imageVector = if (selected) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Outlined.TrendingUp,
+                                contentDescription = stringResource(R.string.tab_popular)
                             )
                         },
                         label = { Text(stringResource(R.string.tab_popular)) },
+                        colors = navColors,
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
                     NavigationBarItem(
@@ -143,12 +182,14 @@ fun EhReaderRoot(
                             }
                         },
                         icon = {
+                            val selected = destination?.hasRoute<EhRoute.Library>() == true
                             Icon(
-                                imageVector = Icons.Filled.Bookmarks,
-                                contentDescription = null
+                                imageVector = if (selected) Icons.Filled.Bookmarks else Icons.Outlined.Bookmarks,
+                                contentDescription = stringResource(R.string.tab_library)
                             )
                         },
                         label = { Text(stringResource(R.string.tab_library)) },
+                        colors = navColors,
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }
@@ -157,6 +198,7 @@ fun EhReaderRoot(
     ) { padding ->
         EhNavHost(
             navController = navController,
+            onCheckUpdates = { updateViewModel.check(manual = true) },
             modifier = Modifier.padding(padding)
         )
     }
@@ -166,7 +208,8 @@ fun EhReaderRoot(
 @Composable
 fun EhNavHost(
     navController: NavHostController,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCheckUpdates: () -> Unit = {}
 ) {
     SharedTransitionLayout {
         NavHost(
@@ -225,14 +268,27 @@ fun EhNavHost(
             composable<EhRoute.Gallery>(
                 deepLinks = listOf(
                     navDeepLink { uriPattern = "https://e-hentai.org/g/{gid}/{token}/" },
-                    navDeepLink { uriPattern = "https://exhentai.org/g/{gid}/{token}/" }
+                    navDeepLink { uriPattern = "https://e-hentai.org/g/{gid}/{token}" },
+                    navDeepLink { uriPattern = "https://exhentai.org/g/{gid}/{token}/" },
+                    navDeepLink { uriPattern = "https://exhentai.org/g/{gid}/{token}" }
                 )
             ) { entry ->
                 val route = entry.toRoute<EhRoute.Gallery>()
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val resolvedSite = remember(route.gid, route.token, route.sourceSite) {
+                    val data = (context as? android.app.Activity)?.intent?.data
+                    val host = data?.host.orEmpty()
+                    val pathGid = data?.pathSegments?.getOrNull(1)?.toLongOrNull()
+                    when {
+                        pathGid == route.gid && host.contains("exhentai") -> SourceSite.EX_HENTAI
+                        pathGid == route.gid && host.contains("e-hentai") -> SourceSite.E_HENTAI
+                        else -> route.sourceSite
+                    }
+                }
                 GalleryDetailScreen(
                     gid = route.gid,
                     token = route.token,
-                    sourceSite = route.sourceSite,
+                    sourceSite = resolvedSite,
                     onBack = { navController.popBackStack() },
                     onOpenReader = { gid, token, title, startPage, pageCount, site ->
                         navController.navigate(
@@ -246,14 +302,24 @@ fun EhNavHost(
             }
 
             composable<EhRoute.Reader> { entry ->
+                val route = entry.toRoute<EhRoute.Reader>()
                 ReaderScreen(
-                    onBack = { navController.popBackStack() },
-                    offlineOnly = entry.toRoute<EhRoute.Reader>().offlineOnly
+                    gid = route.gid,
+                    token = route.token,
+                    title = route.title,
+                    startPage = route.startPage,
+                    knownPageCount = route.pageCount,
+                    sourceSite = route.sourceSite,
+                    offlineOnly = route.offlineOnly,
+                    onBack = { navController.popBackStack() }
                 )
             }
 
             composable<EhRoute.Settings> {
-                SettingsScreen(onBack = { navController.popBackStack() })
+                SettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onCheckUpdates = onCheckUpdates
+                )
             }
         }
     }

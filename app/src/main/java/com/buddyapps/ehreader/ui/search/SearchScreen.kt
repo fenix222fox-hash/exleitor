@@ -49,6 +49,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -65,6 +69,7 @@ import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.ui.common.RetryFooter
 import com.buddyapps.ehreader.ui.common.UiStateContent
 import com.buddyapps.ehreader.ui.common.displayLabel
+import com.buddyapps.ehreader.ui.common.displayLanguageLabel
 import com.buddyapps.ehreader.ui.common.displayMessage
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
@@ -81,10 +86,7 @@ fun SearchScreen(
     val query by viewModel.query.collectAsStateWithLifecycle()
 
     LaunchedEffect(initialQuery) {
-        if (initialQuery.isNotBlank()) {
-            viewModel.onQueryChange(initialQuery)
-            viewModel.submit()
-        }
+        viewModel.start(initialQuery)
     }
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val translatedOnly by viewModel.translatedOnly.collectAsStateWithLifecycle()
@@ -95,6 +97,9 @@ fun SearchScreen(
     val publishedFrom by viewModel.publishedFrom.collectAsStateWithLifecycle()
     val publishedTo by viewModel.publishedTo.collectAsStateWithLifecycle()
     val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
+    val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
+    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
+    var searchFocused by remember { mutableStateOf(false) }
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
     var languageMenuOpen by rememberSaveable { mutableStateOf(false) }
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -122,7 +127,12 @@ fun SearchScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = { },
+                title = {
+                    Text(
+                        text = stringResource(R.string.search_title),
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                },
                 actions = {
                     IconButton(
                         onClick = onSettings,
@@ -142,10 +152,6 @@ fun SearchScreen(
             TextField(
                 value = query,
                 onValueChange = viewModel::onQueryChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .heightIn(min = 48.dp),
                 placeholder = { Text(stringResource(R.string.search_placeholder)) },
                 leadingIcon = {
                     Icon(
@@ -168,6 +174,11 @@ fun SearchScreen(
                 },
                 singleLine = true,
                 shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .heightIn(min = 48.dp)
+                    .onFocusChanged { searchFocused = it.isFocused },
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -177,6 +188,36 @@ fun SearchScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { viewModel.submit() })
             )
+
+            if (searchFocused && (suggestions.isNotEmpty() || recentSearches.isNotEmpty())) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    if (suggestions.isNotEmpty()) {
+                        suggestions.forEach { tag ->
+                            Text(tag, modifier = Modifier.fillMaxWidth().clickable { viewModel.applySuggestion(tag) }.padding(vertical = 10.dp))
+                        }
+                    }
+                    if (recentSearches.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.search_recent), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                            TextButton(onClick = viewModel::clearRecentSearches) { Text(stringResource(R.string.search_clear_recent)) }
+                        }
+                        recentSearches.forEach { recent ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    recent,
+                                    modifier = Modifier.weight(1f).clickable {
+                                        viewModel.onQueryChange(recent)
+                                        viewModel.submit()
+                                    }.padding(vertical = 10.dp)
+                                )
+                                IconButton(onClick = { viewModel.removeRecentSearch(recent) }) {
+                                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_remove_saved, recent))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -275,7 +316,7 @@ fun SearchScreen(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                         lazyItems(savedSearches, key = { it }) { saved ->
                             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                FilterChip(selected = false, onClick = { viewModel.applySavedSearch(saved) }, label = { Text(saved) }, modifier = Modifier.heightIn(min = 48.dp))
+                                FilterChip(selected = false, onClick = { viewModel.applySavedSearch(saved) }, label = { Text(viewModel.savedSearchLabel(saved)) }, modifier = Modifier.heightIn(min = 48.dp))
                                 IconButton(onClick = { viewModel.removeSavedSearch(saved) }, modifier = Modifier.heightIn(min = 48.dp)) {
                                     Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_remove_saved, saved))
                                 }
@@ -287,13 +328,14 @@ fun SearchScreen(
 
             val hasActiveFilters = query.isNotBlank() || categories.isNotEmpty() || translatedOnly || language != null || minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank() || publishedFrom.isNotBlank() || publishedTo.isNotBlank()
             if (hasActiveFilters) {
+                val clearFilterCd = stringResource(R.string.cd_clear_filter)
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (query.isNotBlank()) item { FilterChip(true, onClick = { viewModel.clearQuery() }, label = { Text(query) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
-                    if (translatedOnly) item { FilterChip(true, onClick = { viewModel.setTranslatedOnly(false) }, label = { Text(stringResource(R.string.filter_translated)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
-                    if (language != null) item { FilterChip(true, onClick = { viewModel.setLanguage(null) }, label = { Text(language.orEmpty()) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
-                    if (publishedFrom.isNotBlank() || publishedTo.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setPublishedPeriod("", ""); viewModel.applyAdvancedFilters() }, label = { Text("${publishedFrom.ifBlank { "…" }} – ${publishedTo.ifBlank { "…" }}") }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
-                    if (minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setAdvancedFilters("", "", ""); viewModel.applyAdvancedFilters() }, label = { Text(stringResource(R.string.search_advanced_filters_active)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) }
-                    categories.forEach { category -> item { FilterChip(true, onClick = { viewModel.toggleCategory(category) }, label = { Text(category.displayLabel()) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = null) }) } }
+                    if (query.isNotBlank()) item { FilterChip(true, onClick = { viewModel.clearQuery() }, label = { Text(query) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
+                    if (translatedOnly) item { FilterChip(true, onClick = { viewModel.setTranslatedOnly(false) }, label = { Text(stringResource(R.string.filter_translated)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
+                    if (language != null) item { FilterChip(true, onClick = { viewModel.setLanguage(null) }, label = { Text(language.orEmpty().displayLanguageLabel()) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
+                    if (publishedFrom.isNotBlank() || publishedTo.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setPublishedPeriod("", ""); viewModel.applyAdvancedFilters() }, label = { Text("${publishedFrom.ifBlank { "…" }} – ${publishedTo.ifBlank { "…" }}") }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
+                    if (minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setAdvancedFilters("", "", ""); viewModel.applyAdvancedFilters() }, label = { Text(stringResource(R.string.search_advanced_filters_active)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
+                    categories.forEach { category -> item { FilterChip(true, onClick = { viewModel.toggleCategory(category) }, label = { Text(category.displayLabel()) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) } }
                     item { TextButton(onClick = viewModel::clearAllFilters) { Text(stringResource(R.string.search_clear_all)) } }
                 }
             }

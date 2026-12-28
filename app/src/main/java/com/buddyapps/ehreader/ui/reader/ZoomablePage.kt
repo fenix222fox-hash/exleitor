@@ -38,7 +38,7 @@ fun ZoomablePage(
     onImageSize: ((width: Int, height: Int) -> Unit)? = null,
     saturation: Float = 1f,
     contrast: Float = 1f,
-    onTap: () -> Unit = {}
+    onTap: (Float) -> Unit = {}
 ) {
     var scale by remember(page.pageNumber) { mutableFloatStateOf(1f) }
     var offset by remember(page.pageNumber) { mutableStateOf(Offset.Zero) }
@@ -108,7 +108,7 @@ fun ZoomablePage(
             }
             .pointerInput(page.pageNumber) {
                 detectTapGestures(
-                    onTap = { onTap() },
+                    onTap = { offset -> onTap(if (size.width == 0) 0.5f else offset.x / size.width.toFloat()) },
                     onDoubleTap = { tap ->
                         if (scale > 1f) {
                             scale = 1f
@@ -129,7 +129,7 @@ fun ZoomablePage(
                 translationX = offset.x,
                 translationY = offset.y
             ),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.TopCenter
     ) {
         val imageModel = page.localFilePath?.let { path ->
             if (path.startsWith("content://")) Uri.parse(path) else File(path)

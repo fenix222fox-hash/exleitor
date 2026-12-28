@@ -34,10 +34,20 @@
     <string name="settings_download_folder_choose">Choose folder</string><string name="settings_download_folder_reset">Use app folder</string>
     <string name="settings_theme_title">Color style</string><string name="settings_theme_dynamic">Dynamic</string><string name="settings_theme_static">Static</string>
     <string name="settings_mode_title">Appearance</string><string name="settings_mode_system">System</string><string name="settings_mode_light">Light</string><string name="settings_mode_dark">Dark</string>
-    <string name="settings_quality_title">Image quality</string><string name="quality_data_saver">Data saver</string><string name="quality_standard">Standard</string><string name="quality_original">Original</string>
-    <string name="settings_reading_title">Advanced reader</string><string name="settings_gallery_previews">Show page previews in gallery details</string><string name="reading_horizontal">Horizontal</string><string name="reading_vertical">Continuous</string>
+    <string name="settings_quality_title">Image quality</string><string name="quality_data_saver">Data saver</string><string name="quality_data_saver_short">Saver</string><string name="quality_standard">Standard</string><string name="quality_original">Original</string>
+    <string name="settings_reading_title">Reader</string>
+    <string name="settings_reading_mode_title">Reading mode</string>
+    <string name="settings_catalog_subtitle">Catalog source and gallery layout</string>
+    <string name="settings_appearance_subtitle">Theme, colors, and language</string>
+    <string name="settings_reader_subtitle">Quality, mode, and reading controls</string>
+    <string name="settings_downloads_subtitle">Folder, storage, alerts, and backup</string>
+    <string name="settings_about_subtitle">Version and project links</string>
+    <string name="library_filters">Filters</string>
+    <string name="library_filters_count">Filters (%1$d)</string>
+    <string name="library_filters_apply">Apply</string>
+    <string name="library_filters_clear">Clear filters</string><string name="settings_gallery_previews">Show page previews in gallery details</string><string name="reading_horizontal">Horizontal</string><string name="reading_vertical">Continuous</string>
     <string name="settings_brightness">Reader brightness</string><string name="settings_saturation">Saturation: %1$.1f</string>
-    <string name="settings_contrast">Contrast: %1$.1f</string><string name="settings_autoscroll">Auto scroll: %1$d seconds per page (0 off)</string>
+    <string name="settings_contrast">Contrast: %1$.1f</string><string name="settings_autoscroll">Auto scroll: %1$d s per page</string>
     <string name="settings_rotation_lock">Lock rotation while reading</string>
     <string name="settings_storage_title">Storage</string><string name="settings_storage_size">Downloads use %.1f MB</string>
     <string name="settings_storage_low">Low device storage.</string><string name="settings_storage_clear_old">Remove old completed downloads (keep 5)</string>
@@ -94,6 +104,57 @@
     <string name="library_select_all">Select all</string>
     <string name="library_columns">%1$d columns</string>
     <string name="settings_brightness_system">Brightness: System</string>
+    <string name="settings_brightness_use_system">Use system brightness</string>
+    <string name="settings_autoscroll_off">Auto-scroll: off</string>
+    <string name="settings_cache_mb">%1$d MB</string>
+    <string name="settings_cache_1gb">1 GB</string>
+    <string name="settings_storage_clear_old_desc">Keeps the 5 most recent completed downloads</string>
+    <string name="settings_cache_clear_desc">Removes cached thumbnails and images</string>
+    <string name="settings_backup_export_desc">Saves favorites, history, and preferences</string>
+    <string name="settings_backup_import_desc">Replaces current data with the chosen file</string>
+    <string name="settings_confirm_clear_old">Older completed downloads will be removed. The 5 most recent stay.</string>
+    <string name="settings_confirm_clear_cache">The image cache will be cleared. Downloaded pages stay.</string>
+    <string name="settings_confirm_restore">Restore replaces current favorites, history, and preferences.</string>
+    <string name="settings_confirm_action">Confirm</string>
+    <string name="settings_about_code">Code on GitHub</string>
+    <string name="settings_about_code_desc">Project repository</string>
+    <string name="settings_about_developer">Developer</string>
+    <string name="settings_about_developer_desc">GitHub profile</string>
+    <string name="settings_about_license">License</string>
+    <string name="settings_about_changelog">What\'s new</string>
+    <string name="settings_about_changelog_desc">Release history</string>
+    <string name="detail_open_browser_short">Browser</string>
+    <string name="reading_rtl">Right to left</string>
+    <string name="settings_autoscroll_title">Auto-scroll</string>
+    <string name="settings_autoscroll_disabled">Off</string>
+    <string name="settings_autoscroll_seconds">%1$d s</string>
+    <string name="settings_volume_keys">Turn pages with volume keys</string>
+    <string name="settings_page_indicator">Show page number</string>
+    <string name="settings_check_updates">Check for updates</string>
+    <string name="settings_check_updates_desc">Looks up GitHub releases</string>
+    <string name="settings_include_prereleases">Include test builds</string>
+    <string name="tag_group_artist">Artist</string>
+    <string name="tag_group_group">Group</string>
+    <string name="tag_group_parody">Parody</string>
+    <string name="tag_group_character">Character</string>
+    <string name="tag_group_female">Female</string>
+    <string name="tag_group_male">Male</string>
+    <string name="tag_group_other">Other</string>
+    <string name="search_recent">Recent searches</string>
+    <string name="search_clear_recent">Clear</string>
+    <string name="update_available">Update %1$s</string>
+    <string name="update_download">Download and install</string>
+    <string name="update_progress">Downloading: %1$d%%</string>
+    <string name="update_none">No update available</string>
+    <string name="update_check_failed">Could not check for updates</string>
+    <string name="update_download_failed">Could not download the update</string>
+    <string name="update_need_install_permission">Allow installs from this app, then tap Download and install again</string>
+    <string name="reader_adjustments">Image adjustments</string>
+    <string name="time_just_now">just now</string>
+    <string name="time_minutes_ago">%1$d min ago</string>
+    <string name="time_hours_ago">%1$d h ago</string>
+    <string name="time_yesterday">yesterday</string>
+    <string name="time_days_ago">%1$d days ago</string>
     <string name="settings_brightness_value">Brightness: %1$d%%</string>
     <string name="settings_storage_available">Available space: %1$.0f MB</string>
     <string name="search_clear_all">Clear all</string>
@@ -210,4 +271,15 @@
     <string name="msg_cbz_incomplete">Incomplete download: download all pages before exporting the CBZ</string>
     <string name="msg_cbz_failed">Could not export the CBZ</string>
     <string name="cd_continue_reading">Continue reading</string>
+    <string name="cd_history">History</string>
+    <string name="cd_monitor">Monitor</string>
+    <string name="cd_open_browser">Open in browser</string>
+    <string name="reader_offline_pages_missing">Some downloaded pages are not available on this device.</string>
+    <string name="cd_clear_filter">Remove filter</string>
+    <string name="settings_backup_create_failed">Could not create the backup file</string>
+    <string name="settings_backup_read_failed">Could not read the backup file</string>
+    <string name="settings_backup_version_unsupported">Unsupported backup version</string>
+    <string name="settings_diagnostics_write_failed">Could not write the log file</string>
+    <string name="library_export_open_failed">Could not open the destination</string>
+    <string name="search_title">ExLeitor</string>
 </resources>

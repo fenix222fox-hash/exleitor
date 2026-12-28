@@ -3,8 +3,6 @@ package com.buddyapps.ehreader.di
 import android.content.Context
 import android.os.Environment
 import androidx.room.Room
-import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
 import com.buddyapps.ehreader.data.local.AppDatabase
 import com.buddyapps.ehreader.data.local.LibraryDao
 import com.buddyapps.ehreader.data.network.PersistentCookieJar

@@ -24,15 +24,6 @@ data class DownloadedGallery(
     val sourceSite: SourceSite = SourceSite.E_HENTAI
 )
 
-data class LibraryGalleryItem(
-    val gallery: GallerySummary,
-    val isFavorite: Boolean,
-    val lastReadPage: Int,
-    val lastReadAt: Long,
-    val downloadStatus: DownloadStatus?,
-    val downloadedPages: Int
-)
-
 data class LoginStatus(
     val isLoggedIn: Boolean = false,
     val memberId: String = "",
@@ -57,5 +48,8 @@ data class AppSettings(
     val notifyDownloadFailure: Boolean = true,
     val notifyUpdates: Boolean = false,
     val interfaceLanguage: String = "system",
-    val diskCacheSizeMb: Int = 256
+    val diskCacheSizeMb: Int = 256,
+    val volumeKeysTurnPages: Boolean = false,
+    val showReaderPageIndicator: Boolean = true,
+    val includePrereleaseUpdates: Boolean = true
 )
