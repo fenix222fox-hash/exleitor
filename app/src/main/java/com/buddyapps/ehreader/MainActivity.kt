@@ -32,15 +32,23 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(localized)
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val volumeKey = event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP
-        if (volumeKey && ReaderVolumeKeys.isActive()) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                ReaderVolumeKeys.turn(forward = event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
-            }
-            return true
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (handleReaderVolumeKey(keyCode, event, turnPage = true)) return true
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (handleReaderVolumeKey(keyCode, event, turnPage = false)) return true
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun handleReaderVolumeKey(keyCode: Int, event: KeyEvent, turnPage: Boolean): Boolean {
+        val volumeKey = keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP
+        if (!volumeKey || !ReaderVolumeKeys.isActive()) return false
+        if (turnPage && event.repeatCount == 0) {
+            ReaderVolumeKeys.turn(forward = keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
         }
-        return super.dispatchKeyEvent(event)
+        return true
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
