@@ -68,7 +68,6 @@ import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.GalleryPage
 import com.buddyapps.ehreader.domain.model.ReadingMode
 import com.buddyapps.ehreader.domain.model.isPaged
-import android.view.KeyEvent
 import android.view.WindowManager
 import com.buddyapps.ehreader.domain.model.UiState
 import com.buddyapps.ehreader.ui.common.EmptyState
@@ -136,19 +135,13 @@ fun ReaderScreen(
         // rtl only changes which edge means forward; page numbers still increase forward.
         if (rtl && !forward) viewModel.ensurePageAvailable((target - 1).coerceAtLeast(1))
     }
-    DisposableEffect(appSettings.volumeKeysTurnPages, ui.currentPage, ui.readingMode) {
-        val listener = android.view.View.OnKeyListener { _, keyCode, event ->
-            if (!appSettings.volumeKeysTurnPages || event.action != KeyEvent.ACTION_DOWN) return@OnKeyListener false
-            when (keyCode) {
-                KeyEvent.KEYCODE_VOLUME_DOWN -> { turnPage(true); true }
-                KeyEvent.KEYCODE_VOLUME_UP -> { turnPage(false); true }
-                else -> false
-            }
+    DisposableEffect(appSettings.volumeKeysTurnPages, ui.currentPage, ui.readingMode, pageCount) {
+        if (appSettings.volumeKeysTurnPages) {
+            ReaderVolumeKeys.bind { forward -> turnPage(forward) }
+        } else {
+            ReaderVolumeKeys.bind(null)
         }
-        hostView.isFocusableInTouchMode = true
-        hostView.requestFocus()
-        hostView.setOnKeyListener(listener)
-        onDispose { hostView.setOnKeyListener(null) }
+        onDispose { ReaderVolumeKeys.bind(null) }
     }
     LaunchedEffect(ui.currentPage, ui.pages) {
         viewModel.ensurePageAvailable((ui.currentPage - 1).coerceAtLeast(1))

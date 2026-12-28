@@ -48,7 +48,9 @@ class UpdateViewModel @Inject constructor(
             _progress.value = 0
             runCatching {
                 val apk = installer.download(update.apkUrl) { _progress.value = it }
-                installer.install(apk)
+                if (!installer.install(apk)) {
+                    _message.value = com.buddyapps.ehreader.R.string.update_need_install_permission
+                }
             }.onFailure { _message.value = com.buddyapps.ehreader.R.string.update_download_failed }
             _progress.value = null
         }

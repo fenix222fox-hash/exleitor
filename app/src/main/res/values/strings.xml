@@ -80,6 +80,7 @@
     <string name="update_none">Nenhuma atualização disponível</string>
     <string name="update_check_failed">Não foi possível verificar atualizações</string>
     <string name="update_download_failed">Não foi possível baixar a atualização</string>
+    <string name="update_need_install_permission">Permita a instalação deste app e toque em Baixar e instalar de novo</string>
     <string name="detail_share">Compartilhar</string>
     <string name="detail_continue">Continuar →</string>
     <string name="detail_continue_page">Continuar (p. %1$d)</string>

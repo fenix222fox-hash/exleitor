@@ -148,6 +148,7 @@
     <string name="update_none">No update available</string>
     <string name="update_check_failed">Could not check for updates</string>
     <string name="update_download_failed">Could not download the update</string>
+    <string name="update_need_install_permission">Allow installs from this app, then tap Download and install again</string>
     <string name="reader_adjustments">Image adjustments</string>
     <string name="time_just_now">just now</string>
     <string name="time_minutes_ago">%1$d min ago</string>

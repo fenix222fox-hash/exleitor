@@ -3,7 +3,9 @@ package com.buddyapps.ehreader
 import android.os.Bundle
 import android.content.Context
 import android.content.res.Configuration
+import android.view.KeyEvent
 import java.util.Locale
+import com.buddyapps.ehreader.ui.reader.ReaderVolumeKeys
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -28,6 +30,17 @@ class MainActivity : ComponentActivity() {
             newBase.createConfigurationContext(config)
         }
         super.attachBaseContext(localized)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val volumeKey = event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP
+        if (volumeKey && ReaderVolumeKeys.isActive()) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                ReaderVolumeKeys.turn(forward = event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

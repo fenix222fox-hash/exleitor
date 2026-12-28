@@ -17,6 +17,7 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o
 - A última linha de Downloads e dados não fica mais sob a barra de navegação
 - Detalhes da galeria sem ações duplicadas, com idioma localizado e tags agrupadas
 - README com o ícone novo e capturas censuradas do build de teste
+- As teclas de volume viram a página no leitor, quando a opção está ligada
 
 ## [1.7.0-test.4] - 2026-12-28
 
