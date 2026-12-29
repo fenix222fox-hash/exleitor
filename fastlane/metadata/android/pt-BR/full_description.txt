@@ -1,0 +1,10 @@
+O ExLeitor é um leitor Android para E-Hentai e ExHentai. O app é destinado a maiores de 18 anos. Ele não hospeda galerias. A leitura depende dos sites de origem, e alguns recursos pedem uma conta nesses sites.
+
+A busca aceita título, tag ou artista. O histórico recente, as buscas salvas com filtros e as sugestões de tags ficam no aparelho. Os resultados aparecem em lista ou grade. Os detalhes mostram categoria, uploader, avaliação, tags agrupadas e o estado do download. A prévia das páginas nos detalhes vem desligada até você ativá-la.
+
+O leitor tem rolagem da esquerda para a direita, da direita para a esquerda ou contínua. Dá para ampliar, usar zonas de toque, virar páginas com as teclas de volume, manter a tela ligada e ver a página atual. As páginas vizinhas são pré-carregadas. Favoritos, histórico e downloads ficam na biblioteca, com filtros e ordenação. Os downloads podem ser pausados, retomados e exportados em CBZ.
+
+A interface segue o Material 3, com tema claro, escuro ou dinâmico, em português ou inglês. Uma atualização estável é oferecida pelas releases do GitHub e só é baixada depois da sua confirmação. Quem usa a versão 1.6.3 precisa exportar o backup e reinstalar uma vez, porque a chave de assinatura mudou na 1.7.0.
+
+Código e APKs assinados: https://github.com/fenix222fox-hash/exleitor
+Licença: Apache-2.0
