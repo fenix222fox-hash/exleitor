@@ -45,7 +45,7 @@
     <string name="library_filters">Filters</string>
     <string name="library_filters_count">Filters (%1$d)</string>
     <string name="library_filters_apply">Apply</string>
-    <string name="library_filters_clear">Clear filters</string><string name="settings_gallery_previews">Show page previews in gallery details</string><string name="reading_horizontal">Horizontal</string><string name="reading_vertical">Continuous</string>
+    <string name="library_filters_clear">Clear filters</string><string name="settings_gallery_previews">Page previews in gallery details</string><string name="settings_gallery_previews_desc">Shows the thumbnail grid and downloads those images only while this is on</string><string name="reading_horizontal">Horizontal</string><string name="reading_vertical">Continuous</string>
     <string name="settings_brightness">Reader brightness</string><string name="settings_saturation">Saturation: %1$.1f</string>
     <string name="settings_contrast">Contrast: %1$.1f</string><string name="settings_autoscroll">Auto scroll: %1$d s per page</string>
     <string name="settings_rotation_lock">Lock rotation while reading</string>

@@ -271,7 +271,7 @@ class SettingsViewModel @Inject constructor(
                     runCatching { settingsRepository.updateThemeMode(com.buddyapps.ehreader.domain.model.ThemeMode.valueOf(config.optString("themeMode"))) }
                     runCatching { settingsRepository.updateImageQuality(com.buddyapps.ehreader.domain.model.ImageQuality.valueOf(config.optString("imageQuality"))) }
                     runCatching { settingsRepository.updateReadingMode(com.buddyapps.ehreader.domain.model.ReadingMode.valueOf(config.optString("readingMode"))) }
-                    settingsRepository.updateShowGalleryPagePreviews(config.optBoolean("showGalleryPagePreviews", true))
+                    settingsRepository.updateShowGalleryPagePreviews(config.optBoolean("showGalleryPagePreviews", false))
                     settingsRepository.updateInterfaceLanguage(config.optString("interfaceLanguage", "system"))
                     settingsRepository.updateNotifyComplete(config.optBoolean("notifyDownloadComplete", true))
                     settingsRepository.updateNotifyFailure(config.optBoolean("notifyDownloadFailure", true))

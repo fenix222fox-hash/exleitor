@@ -313,7 +313,12 @@ fun SettingsScreen(
                         )
                         SectionLabel(stringResource(R.string.settings_reading_mode_title))
                         RadioChoice(ReadingMode.entries, settings.readingMode, viewModel::setReadingMode) { it.displayLabel() }
-                        SettingSwitch(R.string.settings_gallery_previews, settings.showGalleryPagePreviews, viewModel::setShowGalleryPagePreviews)
+                        SettingSwitch(
+                            label = R.string.settings_gallery_previews,
+                            subtitle = R.string.settings_gallery_previews_desc,
+                            checked = settings.showGalleryPagePreviews,
+                            onChecked = viewModel::setShowGalleryPagePreviews
+                        )
                         SettingSwitch(R.string.settings_brightness_use_system, settings.readerBrightness < 0f) { useSystem ->
                             viewModel.setReaderBrightness(if (useSystem) -1f else 0.6f)
                         }
@@ -646,8 +651,14 @@ private fun Supporting(text: String) {
 
 @Composable
 private fun SettingSwitch(label: Int, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    SettingSwitch(label = label, subtitle = null, checked = checked, onChecked = onChecked)
+}
+
+@Composable
+private fun SettingSwitch(label: Int, subtitle: Int?, checked: Boolean, onChecked: (Boolean) -> Unit) {
     ListItem(
         headlineContent = { Text(stringResource(label)) },
+        supportingContent = subtitle?.let { { Text(stringResource(it)) } },
         trailingContent = { Switch(checked = checked, onCheckedChange = onChecked) },
         colors = settingsRowColors()
     )
