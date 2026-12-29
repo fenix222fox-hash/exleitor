@@ -30,7 +30,11 @@ O **ExLeitor** pesquisa, organiza e lê galerias do E-Hentai e do ExHentai. As c
 
 ## Download
 
-Os APKs ficam em [Releases](https://github.com/fenix222fox-hash/exleitor/releases).
+<p>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/fenix222fox-hash/exleitor"><img src="docs/images/badge-obtainium.png" alt="Get it on Obtainium" height="48" /></a>
+</p>
+
+Os APKs ficam em [Releases](https://github.com/fenix222fox-hash/exleitor/releases). O selo abre o [Obtainium](https://github.com/ImranR98/Obtainium) e adiciona este repositório, para o app acompanhar as releases. O ExLeitor ainda não está listado no IzzyOnDroid.
 
 - Builds estáveis aparecem como release normal
 - Builds de teste aparecem como **pre-release**
@@ -97,7 +101,8 @@ app/src/main/java/com/buddyapps/ehreader/
   data/        rede, parser, Room, downloads, atualização e preferências
   domain/      modelos e contrato da fonte
   ui/          telas Compose, navegação e tema
-docs/          capturas, seletores e notas de versão
+docs/          capturas, seletores, notas de versão e textos de distribuição
+fastlane/      metadados Fastlane para lojas que leem essa estrutura
 .github/       CI, release, templates de issue e de pull request
 ```
 
@@ -107,6 +112,8 @@ docs/          capturas, seletores e notas de versão
 - [Como contribuir](CONTRIBUTING.md)
 - [Notas da versão 1.7.0](docs/releases/release-notes-v1.7.0.md)
 - [Seletores usados no parsing](docs/selectors.md)
+- [Pedido de inclusão no IzzyOnDroid](docs/distribution/izzyondroid-request.md)
+- [Textos de divulgação](docs/distribution/promo.md)
 
 ## Licença
 
@@ -121,6 +128,7 @@ O código-fonte original do ExLeitor é licenciado sob [Apache-2.0](LICENSE). Ca
 **ExLeitor** is an Android reader for E-Hentai and ExHentai, built with Kotlin, Jetpack Compose, and Material 3.
 
 - Download APKs from [Releases](https://github.com/fenix222fox-hash/exleitor/releases), including pre-releases
+- Add the repository in Obtainium with the badge in the Portuguese download section. ExLeitor is not listed on IzzyOnDroid.
 - Requires Android 8.0 or newer
 - Build with JDK 17: `./gradlew assembleDebug`
 - Licensed under [Apache-2.0](LICENSE)

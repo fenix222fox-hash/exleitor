@@ -1,0 +1,10 @@
+ExLeitor is an Android reader for E-Hentai and ExHentai. It is intended for adults 18 and older. The app does not host galleries. It reads the public sites, and some features need an account on those sites.
+
+Search by title, tag, or artist. Recent searches, saved searches with filters, and tag suggestions stay on the device. Results can be shown as a list or a grid. Gallery details show the category, uploader, rating, tags grouped by namespace, and the download state. Page thumbnails on the details screen stay off until you turn them on.
+
+The reader supports left-to-right, right-to-left, and continuous scrolling. You can zoom, use tap zones, turn pages with the volume keys, keep the screen on, and see the current page. Nearby pages are preloaded. Favorites, history, and downloads live in the library, with filters and sorting. Downloads can be paused, resumed, and exported as CBZ.
+
+The interface follows Material 3, with light, dark, or dynamic color, and Portuguese or English. A stable update is offered from the project's GitHub releases only after you confirm the download. Users of version 1.6.3 must export a backup and reinstall once, because the signing key changed in 1.7.0.
+
+Source code and signed APKs: https://github.com/fenix222fox-hash/exleitor
+License: Apache-2.0

@@ -1,0 +1,1 @@
+A previa das paginas nos detalhes vem desligada. O interruptor fica em Ajustes, Leitor. Desligada, o app nao baixa essas miniaturas.

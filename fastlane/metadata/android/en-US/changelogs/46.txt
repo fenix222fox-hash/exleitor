@@ -1,0 +1,1 @@
+Gallery page previews are off by default. Turn them on in Settings, Reader. While they are off, the app does not download those thumbnails.
