@@ -4,6 +4,13 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.7.2] - 2026-12-29
+
+### Alterado
+
+- A prévia das páginas nos detalhes vem desligada. O interruptor fica em Ajustes, Leitor.
+- Com a prévia desligada, a grade não aparece e as miniaturas não são baixadas.
+
 ## [1.7.1] - 2026-12-28
 
 ### Alterado

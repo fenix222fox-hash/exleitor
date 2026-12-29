@@ -145,12 +145,14 @@ class GalleryDetailViewModel @Inject constructor(
     }
 
     fun loadMorePreviews() {
+        if (!settingsRepository.settings.value.showGalleryPagePreviews) return
         if (_previewLoading.value || !_previewHasMore.value) return
         previewJob?.cancel()
         previewJob = viewModelScope.launch { loadPreviewChunk(previewChunk + 1) }
     }
 
     fun retryPreviews() {
+        if (!settingsRepository.settings.value.showGalleryPagePreviews) return
         previewJob?.cancel()
         previewJob = viewModelScope.launch { loadPreviewChunk(if (_previewPages.value.isEmpty()) 0 else previewChunk) }
     }

@@ -116,7 +116,7 @@ class SettingsRepository @Inject constructor(
             themeMode = mode,
             imageQuality = quality,
             readingMode = readingMode,
-            showGalleryPagePreviews = prefs.getBoolean(KEY_GALLERY_PAGE_PREVIEWS, true),
+            showGalleryPagePreviews = prefs.getBoolean(KEY_GALLERY_PAGE_PREVIEWS, false),
             readerBrightness = prefs.getFloat(KEY_BRIGHTNESS, -1f).coerceIn(-1f, 1f),
             imageSaturation = prefs.getFloat(KEY_SATURATION, 1f).coerceIn(0f, 2f),
             imageContrast = prefs.getFloat(KEY_CONTRAST, 1f).coerceIn(0.5f, 1.5f),

@@ -38,7 +38,7 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val imageQuality: ImageQuality = ImageQuality.STANDARD,
     val readingMode: ReadingMode = ReadingMode.HORIZONTAL,
-    val showGalleryPagePreviews: Boolean = true,
+    val showGalleryPagePreviews: Boolean = false,
     val readerBrightness: Float = -1f,
     val imageSaturation: Float = 1f,
     val imageContrast: Float = 1f,

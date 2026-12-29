@@ -237,7 +237,8 @@
     <string name="library_filters_count">Filtros (%1$d)</string>
     <string name="library_filters_apply">Aplicar</string>
     <string name="library_filters_clear">Limpar filtros</string>
-    <string name="settings_gallery_previews">Mostrar prévia das páginas nos detalhes</string>
+    <string name="settings_gallery_previews">Prévia das páginas nos detalhes</string>
+    <string name="settings_gallery_previews_desc">Mostra a grade de miniaturas e baixa as imagens só quando estiver ligada</string>
     <string name="settings_brightness">Brilho</string>
     <string name="settings_brightness_system">Brilho: Sistema</string>
     <string name="settings_brightness_use_system">Usar brilho do sistema</string>
