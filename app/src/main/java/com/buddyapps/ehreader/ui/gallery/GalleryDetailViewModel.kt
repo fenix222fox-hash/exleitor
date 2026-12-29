@@ -67,6 +67,18 @@ class GalleryDetailViewModel @Inject constructor(
 
     private val _previewPages = MutableStateFlow<List<GalleryPage>>(emptyList())
     val previewPages: StateFlow<List<GalleryPage>> = _previewPages.asStateFlow()
+    private val _previewLoading = MutableStateFlow(false)
+    val previewLoading: StateFlow<Boolean> = _previewLoading.asStateFlow()
+    private val _previewError = MutableStateFlow(false)
+    val previewError: StateFlow<Boolean> = _previewError.asStateFlow()
+    private val _previewHasMore = MutableStateFlow(false)
+    val previewHasMore: StateFlow<Boolean> = _previewHasMore.asStateFlow()
+    private var previewChunk = 0
+    private var previewJob: Job? = null
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val showPagePreviews: StateFlow<Boolean> = settingsRepository.settings
+        .flatMapLatest { flowOf(it.showGalleryPagePreviews) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), settingsRepository.settings.value.showGalleryPagePreviews)
     private val _lastReadPage = MutableStateFlow(1)
     val lastReadPage: StateFlow<Int> = _lastReadPage.asStateFlow()
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -132,16 +144,34 @@ class GalleryDetailViewModel @Inject constructor(
         load()
     }
 
-    private suspend fun loadPreviewPages() {
+    fun loadMorePreviews() {
+        if (_previewLoading.value || !_previewHasMore.value) return
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch { loadPreviewChunk(previewChunk + 1) }
+    }
+
+    fun retryPreviews() {
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch { loadPreviewChunk(if (_previewPages.value.isEmpty()) 0 else previewChunk) }
+    }
+
+    private suspend fun loadPreviewChunk(chunkIndex: Int) {
         if (!settingsRepository.settings.value.showGalleryPagePreviews) return
-        val pages = try {
-            source.pages(currentGid, currentToken, 0, currentSite).pages
+        _previewLoading.value = true
+        _previewError.value = false
+        try {
+            val chunk = source.pages(currentGid, currentToken, chunkIndex, currentSite)
+            val merged = (_previewPages.value + chunk.pages).distinctBy { it.pageNumber }.sortedBy { it.pageNumber }
+            _previewPages.value = merged
+            previewChunk = chunkIndex
+            _previewHasMore.value = chunk.hasMore
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            emptyList()
+            _previewError.value = true
+        } finally {
+            _previewLoading.value = false
         }
-        if (settingsRepository.settings.value.showGalleryPagePreviews) _previewPages.value = pages
     }
 
     fun load() {
@@ -157,7 +187,11 @@ class GalleryDetailViewModel @Inject constructor(
                 library.saveProgress(detail, savedPage)
                 _state.value = UiState.Success(detail)
                 diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH)
-                if (settingsRepository.settings.value.showGalleryPagePreviews) loadPreviewPages()
+                _previewPages.value = emptyList()
+                previewChunk = 0
+                _previewHasMore.value = false
+                _previewError.value = false
+                if (settingsRepository.settings.value.showGalleryPagePreviews) loadPreviewChunk(0)
             } catch (e: SourceException) {
                 diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, e.error.toDiagnosticOutcome())
                 _state.value = UiState.Error(

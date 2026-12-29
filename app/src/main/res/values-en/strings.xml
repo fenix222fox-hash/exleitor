@@ -124,6 +124,13 @@
     <string name="settings_about_changelog">What\'s new</string>
     <string name="settings_about_changelog_desc">Release history</string>
     <string name="detail_open_browser_short">Browser</string>
+    <string name="detail_open_site">Open on site</string>
+    <string name="detail_read">Read</string>
+    <string name="detail_download_queued">Queued</string>
+    <string name="detail_download_percent">%1$d%%</string>
+    <string name="detail_download_failed">Failed</string>
+    <string name="detail_preview_more">See all</string>
+    <string name="detail_preview_error">Could not load page thumbnails</string>
     <string name="reading_rtl">Right to left</string>
     <string name="settings_autoscroll_title">Auto-scroll</string>
     <string name="settings_autoscroll_disabled">Off</string>

@@ -56,6 +56,13 @@
     <string name="detail_downloading_short">Baixando</string>
     <string name="detail_open_browser">Abrir no navegador</string>
     <string name="detail_open_browser_short">Navegador</string>
+    <string name="detail_open_site">Abrir no site</string>
+    <string name="detail_read">Ler</string>
+    <string name="detail_download_queued">Na fila</string>
+    <string name="detail_download_percent">%1$d%%</string>
+    <string name="detail_download_failed">Falhou</string>
+    <string name="detail_preview_more">Ver todas</string>
+    <string name="detail_preview_error">Não foi possível carregar as miniaturas</string>
     <string name="reading_rtl">Direita para esquerda</string>
     <string name="settings_autoscroll_title">Rolagem automática</string>
     <string name="settings_autoscroll_disabled">Desativada</string>
