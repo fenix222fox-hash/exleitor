@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items as lazyItems
@@ -29,6 +32,9 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.automirrored.filled.StarHalf
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
@@ -44,6 +50,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -93,6 +101,10 @@ fun GalleryDetailScreen(
     val downloadBytes by viewModel.downloadBytes.collectAsStateWithLifecycle()
     val lastReadPage by viewModel.lastReadPage.collectAsStateWithLifecycle()
     val previews by viewModel.previewPages.collectAsStateWithLifecycle()
+    val previewLoading by viewModel.previewLoading.collectAsStateWithLifecycle()
+    val previewError by viewModel.previewError.collectAsStateWithLifecycle()
+    val previewHasMore by viewModel.previewHasMore.collectAsStateWithLifecycle()
+    val showPreviews by viewModel.showPagePreviews.collectAsStateWithLifecycle()
     LaunchedEffect(downloaded?.status) {
         if (downloaded?.status == DownloadStatus.COMPLETED) viewModel.refreshDownloadBytes()
     }
@@ -152,7 +164,11 @@ fun GalleryDetailScreen(
                     ) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null)
                         Text(
-                            stringResource(R.string.detail_continue_page, lastReadPage),
+                            text = if (galleryReadUsesContinue(lastReadPage)) {
+                                stringResource(R.string.detail_continue_page, lastReadPage)
+                            } else {
+                                stringResource(R.string.detail_read)
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 4.dp)
@@ -166,11 +182,16 @@ fun GalleryDetailScreen(
                     ) {
                         Icon(Icons.Filled.DownloadForOffline, contentDescription = null)
                         Text(
-                            text = when (downloaded?.status) {
-                                DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> stringResource(R.string.detail_downloading, downloaded?.downloadedPages ?: 0, downloaded?.pageCount ?: 0)
-                                DownloadStatus.COMPLETED -> stringResource(R.string.detail_downloaded_size, downloadBytes / (1024f * 1024f))
-                                DownloadStatus.PAUSED -> stringResource(R.string.detail_download_paused)
-                                else -> stringResource(R.string.detail_download)
+                            text = when (downloadButtonKind(downloaded?.status)) {
+                                DownloadButtonKind.QUEUED -> stringResource(R.string.detail_download_queued)
+                                DownloadButtonKind.DOWNLOADING -> stringResource(
+                                    R.string.detail_download_percent,
+                                    downloadProgressPercent(downloaded?.downloadedPages ?: 0, downloaded?.pageCount ?: 0)
+                                )
+                                DownloadButtonKind.PAUSED -> stringResource(R.string.detail_download_paused)
+                                DownloadButtonKind.COMPLETED -> stringResource(R.string.detail_downloaded_short)
+                                DownloadButtonKind.FAILED -> stringResource(R.string.detail_download_failed)
+                                DownloadButtonKind.IDLE -> stringResource(R.string.detail_download)
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -185,10 +206,6 @@ fun GalleryDetailScreen(
             UiStateContent(state = state, onRetry = viewModel::load) { detail ->
                 DetailContent(
                     detail = detail,
-                    isFavorite = isFavorite,
-                    onContinueReading = {
-                        onOpenReader(detail.gid, detail.token, detail.title, lastReadPage.coerceIn(1, detail.pageCount.coerceAtLeast(1)), detail.pageCount, detail.sourceSite)
-                    },
                     onOpenBrowser = {
                         val url = Uri.parse("https://${detail.sourceSite.host}/g/${detail.gid}/${detail.token}/")
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url)) }
@@ -202,13 +219,14 @@ fun GalleryDetailScreen(
                         }
                         runCatching { context.startActivity(Intent.createChooser(intent, context.getString(R.string.detail_share))) }
                     },
-                    onDownload = viewModel::download,
-                    onFavorite = viewModel::toggleFavorite,
                     onSearchByTag = onSearchByTag,
-                    downloadState = downloaded,
-                    downloadBytes = downloadBytes,
                     previews = previews,
-                    lastReadPage = lastReadPage,
+                    showPreviews = showPreviews,
+                    previewLoading = previewLoading,
+                    previewError = previewError,
+                    previewHasMore = previewHasMore,
+                    onLoadMorePreviews = viewModel::loadMorePreviews,
+                    onRetryPreviews = viewModel::retryPreviews,
                     onOpenPage = { page -> onOpenReader(detail.gid, detail.token, detail.title, page, detail.pageCount, detail.sourceSite) }
                 )
             }
@@ -220,17 +238,16 @@ fun GalleryDetailScreen(
 @Composable
 private fun DetailContent(
     detail: GalleryDetail,
-    isFavorite: Boolean,
-    onContinueReading: () -> Unit,
     onOpenBrowser: () -> Unit,
     onShare: () -> Unit,
-    onDownload: () -> Unit,
-    onFavorite: () -> Unit,
     onSearchByTag: (String) -> Unit,
-    downloadState: DownloadedGallery?,
-    downloadBytes: Long,
     previews: List<GalleryPage>,
-    lastReadPage: Int,
+    showPreviews: Boolean,
+    previewLoading: Boolean,
+    previewError: Boolean,
+    previewHasMore: Boolean,
+    onLoadMorePreviews: () -> Unit,
+    onRetryPreviews: () -> Unit,
     onOpenPage: (Int) -> Unit
 ) {
     LazyColumn(
@@ -251,7 +268,7 @@ private fun DetailContent(
                     Row(verticalAlignment = Alignment.Top) {
                         var coverLoading by remember(detail.coverUrl) { mutableStateOf(true) }
                         Box(
-                            modifier = Modifier.size(width = 92.dp, height = 132.dp)
+                            modifier = Modifier.size(width = 118.dp, height = 168.dp)
                                 .clip(MaterialTheme.shapes.large)
                                 .placeholderShimmer(visible = coverLoading, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceVariant)
                         ) {
@@ -270,26 +287,31 @@ private fun DetailContent(
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             Text(detail.title, style = MaterialTheme.typography.titleMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                            InfoChip(detail.category.displayLabel())
                             if (detail.subtitle.isNotBlank()) {
                                 Text(detail.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
-                            Text(
-                                text = listOf(detail.uploader, relativePostedAt(detail.postedAt)).filter(String::isNotBlank).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (detail.uploader.isNotBlank()) {
+                                Text(
+                                    text = detail.uploader,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable { onSearchByTag("uploader:${detail.uploader}") }
+                                )
+                            }
+                            PostedDate(detail.postedAt)
                         }
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        DetailAction(modifier = Modifier.weight(1f), icon = Icons.Filled.OpenInBrowser, label = stringResource(R.string.detail_open_browser_short), onClick = onOpenBrowser)
-                        DetailAction(modifier = Modifier.weight(1f), icon = Icons.Filled.Share, label = stringResource(R.string.detail_share), onClick = onShare)
+                        DetailAction(icon = Icons.Filled.OpenInBrowser, label = stringResource(R.string.detail_open_site), onClick = onOpenBrowser)
+                        DetailAction(icon = Icons.Filled.Share, label = stringResource(R.string.detail_share), onClick = onShare)
                     }
                 }
             }
@@ -307,15 +329,9 @@ private fun DetailContent(
                     DetailStat(R.string.detail_page_count_label, detail.pageCount.toString(), Modifier.weight(1f))
                     DetailStat(R.string.detail_file_size_short, detail.fileSize.ifBlank { "—" }, Modifier.weight(1.1f))
                     DetailStat(R.string.detail_language, detail.language.ifBlank { "—" }.displayLanguageLabel(), Modifier.weight(1f))
-                    DetailStat(R.string.detail_rating, stringResource(R.string.detail_rating_compact, detail.rating), Modifier.weight(0.9f))
+                    DetailStat(R.string.detail_favorites_count, detail.favoriteCount.toString(), Modifier.weight(0.9f))
                 }
-            }
-        }
-
-        item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                InfoChip(detail.category.displayLabel())
-                if (detail.language.isNotBlank()) InfoChip(detail.language.displayLanguageLabel())
+                RatingRow(rating = detail.rating, ratingCount = detail.ratingCount)
             }
         }
 
@@ -324,37 +340,24 @@ private fun DetailContent(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.detail_tags), style = MaterialTheme.typography.titleMedium)
                     groupTags(detail.tags).forEach { (namespace, tags) ->
-                        Text(tagGroupLabel(namespace), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            tags.forEach { tag ->
-                                AssistChip(
-                                    onClick = { onSearchByTag(tag.fullTag) },
-                                    label = { Text(tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (previews.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.detail_page_previews), style = MaterialTheme.typography.titleMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        lazyItems(previews.take(4), key = { it.pageNumber }) { page ->
-                            Surface(
-                                modifier = Modifier.size(width = 92.dp, height = 132.dp).clickable { onOpenPage(page.pageNumber) },
-                                shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                            Text(
+                                text = tagGroupLabel(namespace),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.width(92.dp).padding(top = 10.dp)
+                            )
+                            FlowRow(
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                AsyncImage(
-                                    model = page.thumbnailUrl,
-                                    contentDescription = stringResource(R.string.reader_page_indicator, page.pageNumber, detail.pageCount),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                                tags.forEach { tag ->
+                                    AssistChip(
+                                        onClick = { onSearchByTag(tag.fullTag) },
+                                        label = { Text(tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -362,28 +365,150 @@ private fun DetailContent(
             }
         }
 
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onContinueReading),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        stringResource(R.string.detail_last_read_page, lastReadPage.coerceIn(1, detail.pageCount.coerceAtLeast(1)), detail.pageCount),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(stringResource(R.string.detail_continue), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp))
-                }
+        if (showPreviews) {
+            item {
+                PreviewSection(
+                    pageCount = detail.pageCount,
+                    previews = previews,
+                    loading = previewLoading,
+                    error = previewError,
+                    hasMore = previewHasMore,
+                    onLoadMore = onLoadMorePreviews,
+                    onRetry = onRetryPreviews,
+                    onOpenPage = onOpenPage
+                )
             }
         }
     }
+}
+
+@Composable
+private fun PostedDate(postedAt: String) {
+    if (postedAt.isBlank()) return
+    Column {
+        Text(
+            text = relativePostedAt(postedAt),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = postedAt,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun RatingRow(rating: Float, ratingCount: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        repeat(5) { index ->
+            val threshold = index + 1
+            val icon = when {
+                rating >= threshold -> Icons.Filled.Star
+                rating >= threshold - 0.5f -> Icons.AutoMirrored.Filled.StarHalf
+                else -> Icons.Outlined.StarOutline
+            }
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        }
+        Text(
+            text = stringResource(R.string.detail_rating_value, rating, ratingCount),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun PreviewSection(
+    pageCount: Int,
+    previews: List<GalleryPage>,
+    loading: Boolean,
+    error: Boolean,
+    hasMore: Boolean,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenPage: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.detail_page_previews), style = MaterialTheme.typography.titleMedium)
+        if (previews.isEmpty() && loading) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(28.dp))
+            }
+        }
+        if (error) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.detail_preview_error),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+            }
+        }
+        previews.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { page ->
+                    PreviewThumb(
+                        page = page,
+                        pageCount = pageCount,
+                        onClick = { onOpenPage(page.pageNumber) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                repeat(4 - row.size) { SpacerThumb() }
+            }
+        }
+        if (hasMore && !loading) {
+            TextButton(onClick = onLoadMore, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.detail_preview_more))
+            }
+        } else if (loading && previews.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewThumb(page: GalleryPage, pageCount: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var failed by remember(page.thumbnailUrl) { mutableStateOf(false) }
+    Surface(
+        modifier = modifier.aspectRatio(0.7f).clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Box {
+            if (!failed && page.thumbnailUrl.isNotBlank()) {
+                AsyncImage(
+                    model = page.thumbnailUrl,
+                    contentDescription = stringResource(R.string.reader_page_indicator, page.pageNumber, pageCount),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    onError = { failed = true }
+                )
+            }
+            Text(
+                text = page.pageNumber.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.SpacerThumb() {
+    Spacer(Modifier.weight(1f))
 }
 
 @Composable

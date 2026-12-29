@@ -4,6 +4,21 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.7.1] - 2026-12-28
+
+### Alterado
+
+- Detalhes da galeria: capa maior, categoria sob o título, uploader tocável e ação “Abrir no site”
+- Tags no estilo do site, com o namespace numa coluna fixa e os chips ao lado
+- A prévia das páginas vira uma grade, com carregamento, erro e “Ver todas”
+- O botão principal diz “Ler” na primeira página e “Continuar” depois
+- Avaliação em estrelas com número de votos, favoritos e data completa
+- O botão de download mostra fila, porcentagem, pausa e “Baixado”
+
+### Removido
+
+- Chip de idioma duplicado e o cartão “Última leitura”
+
 ## [1.7.0] - 2026-12-28
 
 Versão estável. A chave de assinatura mudou: quem usa a 1.6.3 ou um build de teste precisa desinstalar uma vez. Exporte o backup antes, em Ajustes, Downloads e dados.

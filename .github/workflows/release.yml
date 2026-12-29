@@ -95,6 +95,18 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk "dist/ExLeitor-${{ steps.meta.outputs.tag }}.apk"
           fi
 
+      - name: Resolve release notes
+        id: notes
+        run: |
+          file="docs/releases/release-notes-${{ steps.meta.outputs.tag }}.md"
+          if [ -f "$file" ]; then
+            echo "path=$file" >> "$GITHUB_OUTPUT"
+            echo "generate=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+            echo "generate=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -102,6 +114,7 @@ jobs:
           name: ExLeitor ${{ steps.meta.outputs.tag }}
           prerelease: ${{ steps.meta.outputs.prerelease }}
           make_latest: ${{ steps.meta.outputs.prerelease == 'false' }}
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.path }}
+          generate_release_notes: ${{ steps.notes.outputs.generate }}
           files: dist/ExLeitor-${{ steps.meta.outputs.tag }}.apk
           fail_on_unmatched_files: true
