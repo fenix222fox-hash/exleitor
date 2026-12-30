@@ -199,7 +199,7 @@ fun SearchScreen(
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = viewModel::retry,
-            modifier = Modifier.padding(padding).fillMaxSize().imePadding()
+            modifier = Modifier.padding(padding).fillMaxSize()
         ) {
             if (state == UiState.Loading) {
                 LazyVerticalGrid(columns = GridCells.Adaptive(minSize = 140.dp), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -293,28 +293,11 @@ fun SearchScreen(
                                 }
                             }
                             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { advancedOpen = !advancedOpen }) {
-                                    Text(stringResource(if (advancedOpen) R.string.search_advanced_hide else R.string.search_advanced_show))
+                                TextButton(onClick = { advancedOpen = true }) {
+                                    Text(stringResource(R.string.search_advanced_show))
                                 }
                                 if (query.isNotBlank() || categories.isNotEmpty() || translatedOnly || language != null || minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank() || publishedFrom.isNotBlank() || publishedTo.isNotBlank()) {
                                     TextButton(onClick = viewModel::clearAllFilters) { Text(stringResource(R.string.search_clear_all)) }
-                                }
-                            }
-                            if (advancedOpen) {
-                                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedTextField(value = minPages, onValueChange = { viewModel.setAdvancedFilters(it, maxPages, excludedTags) }, label = { Text(stringResource(R.string.search_min_pages)) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { viewModel.applyAdvancedFilters() }), singleLine = true)
-                                        OutlinedTextField(value = maxPages, onValueChange = { viewModel.setAdvancedFilters(minPages, it, excludedTags) }, label = { Text(stringResource(R.string.search_max_pages)) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { viewModel.applyAdvancedFilters() }), singleLine = true)
-                                    }
-                                    OutlinedTextField(value = excludedTags, onValueChange = { viewModel.setAdvancedFilters(minPages, maxPages, it) }, label = { Text(stringResource(R.string.search_excluded_tags)) }, supportingText = { Text(stringResource(R.string.search_excluded_tags_hint)) }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { viewModel.applyAdvancedFilters() }), singleLine = true)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedTextField(value = publishedFrom, onValueChange = { viewModel.setPublishedPeriod(it, publishedTo) }, label = { Text(stringResource(R.string.search_published_from)) }, placeholder = { Text(stringResource(R.string.date_placeholder)) }, modifier = Modifier.weight(1f), singleLine = true)
-                                        OutlinedTextField(value = publishedTo, onValueChange = { viewModel.setPublishedPeriod(publishedFrom, it) }, label = { Text(stringResource(R.string.search_published_to)) }, placeholder = { Text(stringResource(R.string.date_placeholder)) }, modifier = Modifier.weight(1f), singleLine = true)
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(onClick = viewModel::applyAdvancedFilters, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.search_apply_filters)) }
-                                        TextButton(onClick = viewModel::saveCurrentSearch, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.search_save)) }
-                                    }
                                 }
                             }
                             if (savedSearches.isNotEmpty()) {
@@ -361,6 +344,29 @@ fun SearchScreen(
                             showEnd = endReached && galleries.isNotEmpty(),
                             onRetry = viewModel::loadMore
                         )
+                    }
+                }
+            }
+        }
+        if (advancedOpen) {
+            ModalBottomSheet(onDismissRequest = { advancedOpen = false }) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).imePadding().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(stringResource(R.string.search_advanced_show), style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = minPages, onValueChange = { viewModel.setAdvancedFilters(it, maxPages, excludedTags) }, label = { Text(stringResource(R.string.search_min_pages)) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { viewModel.applyAdvancedFilters(); advancedOpen = false }), singleLine = true)
+                        OutlinedTextField(value = maxPages, onValueChange = { viewModel.setAdvancedFilters(minPages, it, excludedTags) }, label = { Text(stringResource(R.string.search_max_pages)) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { viewModel.applyAdvancedFilters(); advancedOpen = false }), singleLine = true)
+                    }
+                    OutlinedTextField(value = excludedTags, onValueChange = { viewModel.setAdvancedFilters(minPages, maxPages, it) }, label = { Text(stringResource(R.string.search_excluded_tags)) }, supportingText = { Text(stringResource(R.string.search_excluded_tags_hint)) }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { viewModel.applyAdvancedFilters(); advancedOpen = false }), singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = publishedFrom, onValueChange = { viewModel.setPublishedPeriod(it, publishedTo) }, label = { Text(stringResource(R.string.search_published_from)) }, placeholder = { Text(stringResource(R.string.date_placeholder)) }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = publishedTo, onValueChange = { viewModel.setPublishedPeriod(publishedFrom, it) }, label = { Text(stringResource(R.string.search_published_to)) }, placeholder = { Text(stringResource(R.string.date_placeholder)) }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 16.dp)) {
+                        OutlinedButton(onClick = { viewModel.applyAdvancedFilters(); advancedOpen = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.search_apply_filters)) }
+                        TextButton(onClick = viewModel::saveCurrentSearch, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.search_save)) }
                     }
                 }
             }

@@ -4,6 +4,16 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.8.1-test.4] - 2026-12-30
+
+Build de teste.
+
+### Corrigido
+
+- Os filtros avançados abrem numa folha, e a grade da busca não fica cortada
+- Sair da conta passa a registrar logout no log
+- Uma falha não tratada grava a exceção no log de diagnóstico
+
 ## [1.8.1-test.3] - 2026-12-30
 
 Build de teste.
