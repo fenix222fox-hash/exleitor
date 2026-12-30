@@ -2,8 +2,15 @@ package com.buddyapps.ehreader.ui.gallery
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +99,7 @@ fun GalleryDetailScreen(
     onBack: () -> Unit,
     onOpenReader: (Long, String, String, Int, Int, SourceSite) -> Unit,
     onSearchByTag: (String) -> Unit = {},
+    // selection state lives in the screen so a long-press can combine tags
     modifier: Modifier = Modifier,
     viewModel: GalleryDetailViewModel = hiltViewModel()
 ) {
@@ -121,6 +129,9 @@ fun GalleryDetailScreen(
     LaunchedEffect(gid, token, sourceSite) {
         viewModel.loadGallery(gid, token, sourceSite)
     }
+    var selectedTagKeys by remember { mutableStateOf(listOf<String>()) }
+    val detailForSelection = (state as? UiState.Success<GalleryDetail>)?.data
+    val selectedTags = detailForSelection?.tags.orEmpty().filter { it.fullTag in selectedTagKeys }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -147,7 +158,28 @@ fun GalleryDetailScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             val detail = (state as? UiState.Success<GalleryDetail>)?.data
-            BottomAppBar {
+            if (selectedTags.isNotEmpty()) {
+                BottomAppBar {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { selectedTagKeys = emptyList() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.detail_clear_tag_selection))
+                        }
+                        Button(
+                            onClick = {
+                                onSearchByTag(combinedTagSearchQuery(selectedTags))
+                                selectedTagKeys = emptyList()
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                        ) {
+                            Text(stringResource(R.string.detail_search_selected, selectedTags.size))
+                        }
+                    }
+                }
+            } else BottomAppBar {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -221,6 +253,14 @@ fun GalleryDetailScreen(
                         runCatching { context.startActivity(Intent.createChooser(intent, context.getString(R.string.detail_share))) }
                     },
                     onSearchByTag = onSearchByTag,
+                    selectedTagKeys = selectedTagKeys,
+                    onTagClick = { tag ->
+                        if (selectedTagKeys.isEmpty()) onSearchByTag(tag.fullTag)
+                        else selectedTagKeys = if (tag.fullTag in selectedTagKeys) selectedTagKeys - tag.fullTag else selectedTagKeys + tag.fullTag
+                    },
+                    onTagLongPress = { tag ->
+                        if (tag.fullTag !in selectedTagKeys) selectedTagKeys = selectedTagKeys + tag.fullTag
+                    },
                     previews = previews,
                     showPreviews = showPreviews || previewSession,
                     onLoadPreviews = viewModel::loadPreviewsForThisGallery,
@@ -243,6 +283,9 @@ private fun DetailContent(
     onOpenBrowser: () -> Unit,
     onShare: () -> Unit,
     onSearchByTag: (String) -> Unit,
+    selectedTagKeys: List<String>,
+    onTagClick: (GalleryTag) -> Unit,
+    onTagLongPress: (GalleryTag) -> Unit,
     previews: List<GalleryPage>,
     showPreviews: Boolean,
     onLoadPreviews: () -> Unit,
@@ -356,10 +399,26 @@ private fun DetailContent(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 tags.forEach { tag ->
-                                    AssistChip(
-                                        onClick = { onSearchByTag(tag.fullTag) },
-                                        label = { Text(tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                    )
+                                    val selected = tag.fullTag in selectedTagKeys
+                                    Surface(
+                                        shape = MaterialTheme.shapes.small,
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                                        modifier = Modifier
+                                            .heightIn(min = 40.dp)
+                                            .combinedClickable(
+                                                onClick = { onTagClick(tag) },
+                                                onLongClick = { onTagLongPress(tag) }
+                                            )
+                                    ) {
+                                        Text(
+                                            tag.name,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

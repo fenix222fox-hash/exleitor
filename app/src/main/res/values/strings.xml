@@ -405,4 +405,9 @@
     <string name="msg_cbz_exported">CBZ exportado</string>
     <string name="msg_cbz_incomplete">Download incompleto: baixe todas as páginas antes de exportar o CBZ</string>
     <string name="msg_cbz_failed">Não foi possível exportar o CBZ</string>
+    <string name="search_catalog">Catálogo: %1$s</string>
+    <string name="search_language_sheet">Idioma</string>
+    <string name="detail_search_selected">Buscar selecionadas (%1$d)</string>
+    <string name="detail_clear_tag_selection">Limpar seleção</string>
+    <string name="settings_exhentai_needs_login">Entre na conta para usar o ExHentai</string>
 </resources>

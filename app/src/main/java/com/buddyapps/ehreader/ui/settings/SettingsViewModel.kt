@@ -46,6 +46,7 @@ class SettingsViewModel @Inject constructor(
     private val libraryDao: LibraryDao,
     private val diagnostics: DiagnosticLogger,
     private val hentaiSource: com.buddyapps.ehreader.domain.source.HentaiSource,
+    private val catalogSwitcher: com.buddyapps.ehreader.data.settings.CatalogSwitcher,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -155,9 +156,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setSourceSite(site: SourceSite) = updateSetting {
-        settingsRepository.updateSourceSite(site)
-        hentaiSource.clearImageCaches()
-        clearImageCache()
+        if (!catalogSwitcher.select(site, authRepository.loginStatus.value.isLoggedIn)) {
+            _loginError.value = context.getString(R.string.settings_exhentai_needs_login)
+            return@updateSetting
+        }
+        viewModelScope.launch(Dispatchers.IO) { catalogSwitcher.clearDiskCache() }
         diagnostics.event("session", "source=${site.name.lowercase()}")
     }
     fun setGalleryListLayout(layout: GalleryListLayout) = updateSetting { settingsRepository.updateGalleryListLayout(layout) }

@@ -41,8 +41,19 @@ class SearchViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val library: LibraryRepository,
     private val diagnostics: DiagnosticLogger,
-    private val tagSuggest: com.buddyapps.ehreader.data.network.TagSuggestClient
+    private val tagSuggest: com.buddyapps.ehreader.data.network.TagSuggestClient,
+    private val authRepository: com.buddyapps.ehreader.data.network.AuthRepository,
+    private val catalogSwitcher: com.buddyapps.ehreader.data.settings.CatalogSwitcher
 ) : ViewModel() {
+    val sourceSite = settings.settings.map { it.sourceSite }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), settings.settings.value.sourceSite)
+    val loggedIn = authRepository.loginStatus.map { it.isLoggedIn }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), authRepository.loginStatus.value.isLoggedIn)
+
+    fun switchCatalog(site: com.buddyapps.ehreader.domain.model.SourceSite) {
+        if (!catalogSwitcher.select(site, authRepository.loginStatus.value.isLoggedIn)) return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { catalogSwitcher.clearDiskCache() }
+    }
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
