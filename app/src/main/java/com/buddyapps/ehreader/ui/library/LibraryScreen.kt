@@ -276,6 +276,9 @@ fun LibraryScreen(
                     val accountFavorites by viewModel.accountFavorites.collectAsStateWithLifecycle()
                     val folders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
                     val accountLoading by viewModel.accountLoading.collectAsStateWithLifecycle()
+                    val accountLoadingMore by viewModel.accountLoadingMore.collectAsStateWithLifecycle()
+                    val accountEndReached by viewModel.accountEndReached.collectAsStateWithLifecycle()
+                    val accountLoadMoreError by viewModel.accountLoadMoreError.collectAsStateWithLifecycle()
                     androidx.compose.runtime.LaunchedEffect(accountMode, folder, loggedIn) {
                         if (accountMode && loggedIn) viewModel.loadAccountFavorites(folder)
                     }
@@ -297,12 +300,22 @@ fun LibraryScreen(
                     val filteredFavs = if (unreadOnly) favRows.filter { f -> ui.favorites.any { fe -> fe.gallery.gid == f.gid && fe.lastReadPage <= 1 } } else favRows
                     if (accountMode && !loggedIn) EmptyState(stringResource(R.string.library_favorites_signed_out))
                     else if (accountMode && accountLoading && accountFavorites.isEmpty()) Text(stringResource(R.string.library_favorites_sync), modifier = Modifier.padding(16.dp))
-                    else GalleryCollection(
-                        rows = sortRows(filteredFavs), emptyMessage = R.string.library_empty_favorites,
-                        selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
-                        onOpen = { onOpenGallery(it.gid, it.token, it.sourceSite) }, onSearch = onSearch, onPopular = onPopular,
-                        emptyIcon = Icons.Filled.FavoriteBorder
-                    )
+                    else androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                        isRefreshing = accountMode && accountLoading && accountFavorites.isNotEmpty(),
+                        onRefresh = { if (accountMode && loggedIn) viewModel.loadAccountFavorites(folder) },
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        GalleryCollection(
+                            rows = sortRows(filteredFavs), emptyMessage = R.string.library_empty_favorites,
+                            selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
+                            onOpen = { onOpenGallery(it.gid, it.token, it.sourceSite) }, onSearch = onSearch, onPopular = onPopular,
+                            emptyIcon = Icons.Filled.FavoriteBorder,
+                            onLoadMore = if (accountMode && loggedIn) viewModel::loadMoreAccountFavorites else null,
+                            loadingMore = accountLoadingMore,
+                            endReached = !accountMode || accountEndReached,
+                            loadMoreError = accountLoadMoreError
+                        )
+                    }
                 }
                 1 -> {
                     val histRows = ui.history.map { it.gallery }
@@ -380,7 +393,11 @@ fun LibraryScreen(
 private fun GalleryCollection(
     rows: List<GallerySummary>, emptyMessage: Int, selected: Set<Long>, gridMode: Boolean, columns: Int,
     onToggle: (Long) -> Unit, onOpen: (GallerySummary) -> Unit, onSearch: () -> Unit, onPopular: () -> Unit,
-    emptyIcon: androidx.compose.ui.graphics.vector.ImageVector
+    emptyIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    onLoadMore: (() -> Unit)? = null,
+    loadingMore: Boolean = false,
+    endReached: Boolean = true,
+    loadMoreError: String? = null
 ) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
@@ -390,16 +407,29 @@ private fun GalleryCollection(
         return
     }
     if (gridMode) {
-        LazyVerticalGrid(columns = GridCells.Fixed(responsiveColumns), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+        if (onLoadMore != null) {
+            com.buddyapps.ehreader.ui.common.LoadMoreWhenNearEnd(gridState, !loadingMore && !endReached && loadMoreError == null, onLoadMore)
+        }
+        LazyVerticalGrid(state = gridState, columns = GridCells.Fixed(responsiveColumns), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             gridItems(rows, key = { it.gid }) { row ->
                 Box {
                     GalleryTile(row, onClick = { if (selected.isNotEmpty()) onToggle(row.gid) else onOpen(row) }, onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onToggle(row.gid) })
                     if (selected.isNotEmpty()) Checkbox(checked = row.gid in selected, onCheckedChange = { onToggle(row.gid) }, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
                 }
             }
+            if (onLoadMore != null) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    com.buddyapps.ehreader.ui.common.LoadMoreFooter(loadingMore, loadMoreError, endReached, onLoadMore)
+                }
+            }
         }
     } else {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        if (onLoadMore != null) {
+            com.buddyapps.ehreader.ui.common.LoadMoreWhenNearEnd(listState, !loadingMore && !endReached && loadMoreError == null, onLoadMore)
+        }
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(rows, key = { it.gid }) { row ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (selected.isNotEmpty()) Checkbox(checked = row.gid in selected, onCheckedChange = { onToggle(row.gid) })
@@ -410,6 +440,9 @@ private fun GalleryCollection(
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+            if (onLoadMore != null) {
+                item { com.buddyapps.ehreader.ui.common.LoadMoreFooter(loadingMore, loadMoreError, endReached, onLoadMore) }
             }
         }
     }

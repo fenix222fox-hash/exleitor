@@ -4,6 +4,19 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.8.1-test.3] - 2026-12-30
+
+Build de teste.
+
+### Corrigido
+
+- Com os filtros avançados abertos, a grade da busca volta a usar a altura restante
+
+### Adicionado
+
+- Puxar para atualizar na Busca, em Populares e nos favoritos da conta
+- A próxima página carrega sozinha ao chegar perto do fim da lista
+
 ## [1.8.1-test.2] - 2026-12-30
 
 Build de teste.

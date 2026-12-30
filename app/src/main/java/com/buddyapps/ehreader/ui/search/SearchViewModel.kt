@@ -94,6 +94,8 @@ class SearchViewModel @Inject constructor(
 
     private val _isLoadingMore = MutableStateFlow(false)
     val isLoadingMore: StateFlow<Boolean> = _isLoadingMore.asStateFlow()
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
     private val _endReached = MutableStateFlow(false)
     val endReached: StateFlow<Boolean> = _endReached.asStateFlow()
@@ -298,7 +300,8 @@ class SearchViewModel @Inject constructor(
                 cursor = null
                 _endReached.value = false
                 _loadMoreError.value = null
-                _state.value = UiState.Loading
+                _isRefreshing.value = _state.value is UiState.Success
+                if (_state.value !is UiState.Success) _state.value = UiState.Loading
             } else {
                 _isLoadingMore.value = true
                 _loadMoreError.value = null
@@ -364,7 +367,10 @@ class SearchViewModel @Inject constructor(
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) _state.value = UiState.Error(error)
                 else _loadMoreError.value = error
             } finally {
-                if (generation == loadGeneration) _isLoadingMore.value = false
+                if (generation == loadGeneration) {
+                    _isLoadingMore.value = false
+                    _isRefreshing.value = false
+                }
             }
         }
     }

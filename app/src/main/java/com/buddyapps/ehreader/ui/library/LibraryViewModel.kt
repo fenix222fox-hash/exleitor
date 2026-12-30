@@ -49,24 +49,60 @@ class LibraryViewModel @Inject constructor(
     val favoriteFolders: StateFlow<List<com.buddyapps.ehreader.domain.model.FavoriteFolder>> = _favoriteFolders.asStateFlow()
     private val _accountLoading = MutableStateFlow(false)
     val accountLoading: StateFlow<Boolean> = _accountLoading.asStateFlow()
+    private val _accountLoadingMore = MutableStateFlow(false)
+    val accountLoadingMore: StateFlow<Boolean> = _accountLoadingMore.asStateFlow()
+    private val _accountEndReached = MutableStateFlow(false)
+    val accountEndReached: StateFlow<Boolean> = _accountEndReached.asStateFlow()
+    private val _accountLoadMoreError = MutableStateFlow<String?>(null)
+    val accountLoadMoreError: StateFlow<String?> = _accountLoadMoreError.asStateFlow()
+    private var accountCursor: String? = null
+    private var accountFolder: Int = 0
     val loggedIn: StateFlow<Boolean> = authRepository.loginStatus
         .combine(kotlinx.coroutines.flow.flowOf(Unit)) { status, _ -> status.isLoggedIn }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), authRepository.loginStatus.value.isLoggedIn)
 
     fun loadAccountFavorites(folder: Int) {
+        accountFolder = folder
+        accountCursor = null
+        _accountEndReached.value = false
+        _accountLoadMoreError.value = null
         viewModelScope.launch {
             _accountLoading.value = true
             try {
                 if (_favoriteFolders.value.isEmpty()) {
                     _favoriteFolders.value = runCatching { source.favoriteFolders() }.getOrDefault(emptyList())
                 }
-                _accountFavorites.value = source.favorites(folder).items
+                val result = source.favorites(folder)
+                accountCursor = result.nextCursor
+                _accountEndReached.value = !result.hasMore || result.nextCursor.isNullOrBlank()
+                _accountFavorites.value = result.items
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 _messages.tryEmit(R.string.msg_action_failed)
             } finally {
                 _accountLoading.value = false
+            }
+        }
+    }
+
+    fun loadMoreAccountFavorites() {
+        if (_accountLoadingMore.value || _accountLoading.value || _accountEndReached.value) return
+        val cursor = accountCursor ?: return
+        viewModelScope.launch {
+            _accountLoadingMore.value = true
+            _accountLoadMoreError.value = null
+            try {
+                val result = source.favorites(accountFolder, cursor)
+                accountCursor = result.nextCursor
+                _accountEndReached.value = !result.hasMore || result.nextCursor.isNullOrBlank()
+                _accountFavorites.value = (_accountFavorites.value + result.items).distinctBy { it.gid }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _accountLoadMoreError.value = e.message ?: ""
+            } finally {
+                _accountLoadingMore.value = false
             }
         }
     }

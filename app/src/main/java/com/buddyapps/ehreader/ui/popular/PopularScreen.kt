@@ -39,7 +39,6 @@ import com.buddyapps.ehreader.domain.model.SourceSite
 import com.buddyapps.ehreader.ui.common.GalleryCard
 import com.buddyapps.ehreader.ui.common.GallerySkeletonCard
 import com.buddyapps.ehreader.domain.model.UiState
-import com.buddyapps.ehreader.ui.common.RetryFooter
 import com.buddyapps.ehreader.ui.common.UiStateContent
 import com.buddyapps.ehreader.ui.common.displayMessage
 
@@ -66,12 +65,6 @@ fun PopularScreen(
     val loadMoreError by viewModel.loadMoreError.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val loadMoreMessage = loadMoreError?.displayMessage()
-    LaunchedEffect(loadMoreMessage) {
-        if (!loadMoreMessage.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(loadMoreMessage)
-            viewModel.consumeLoadMoreError()
-        }
-    }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -107,7 +100,14 @@ fun PopularScreen(
                     state = state,
                     onRetry = viewModel::retry
                 ) { galleries ->
+                    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                    com.buddyapps.ehreader.ui.common.LoadMoreWhenNearEnd(
+                        listState = listState,
+                        enabled = !isLoadingMore && !endReached && loadMoreError == null,
+                        onLoadMore = viewModel::loadMore
+                    )
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -123,7 +123,12 @@ fun PopularScreen(
                             )
                         }
                         item {
-                            RetryFooter(isLoading = isLoadingMore, hasMore = !endReached, onLoadMore = viewModel::loadMore, showEnd = endReached)
+                            com.buddyapps.ehreader.ui.common.LoadMoreFooter(
+                                isLoading = isLoadingMore,
+                                errorMessage = loadMoreMessage,
+                                showEnd = endReached,
+                                onRetry = viewModel::loadMore
+                            )
                         }
                     }
                 }
