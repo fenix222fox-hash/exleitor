@@ -33,7 +33,8 @@ class PopularViewModel @Inject constructor(
     private val source: HentaiSource,
     private val settings: SettingsRepository,
     private val diagnostics: DiagnosticLogger,
-    private val library: com.buddyapps.ehreader.data.repository.LibraryRepository
+    private val library: com.buddyapps.ehreader.data.repository.LibraryRepository,
+    private val popularCache: com.buddyapps.ehreader.data.popular.PopularListCache
 ) : ViewModel() {
     val favoriteIds: kotlinx.coroutines.flow.StateFlow<Set<Long>> = library.observeFavoriteIds()
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptySet())
@@ -70,6 +71,8 @@ class PopularViewModel @Inject constructor(
     private var loadedCatalog: Pair<com.buddyapps.ehreader.domain.model.SourceSite, com.buddyapps.ehreader.domain.model.GalleryListLayout>? = null
 
     init {
+        val cached = popularCache.read(settings.settings.value.sourceSite)
+        if (cached.isNotEmpty()) _state.value = UiState.Success(cached)
         load(true)
     }
 
@@ -109,34 +112,35 @@ class PopularViewModel @Inject constructor(
                 val old = if (refresh) emptyList() else (_state.value as? UiState.Success<List<GallerySummary>>)?.data.orEmpty()
                 val items = (old + result.items).distinctBy { it.gid }
                 _state.value = if (items.isEmpty()) UiState.Empty else UiState.Success(items)
+                if (refresh && items.isNotEmpty()) popularCache.write(settings.settings.value.sourceSite, items)
                 diagnostics.record(DiagnosticOperation.POPULAR, if (items.isEmpty()) DiagnosticOutcome.EMPTY else DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH, sourceSite = settings.settings.value.sourceSite, layout = settings.settings.value.galleryListLayout, coverCount = result.items.count { it.coverUrl.isNotBlank() })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SourceException) {
                 if (generation != loadGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.POPULAR, e.error.toDiagnosticOutcome())
-                if (refresh || _state.value !is UiState.Success) {
-                    _state.value = UiState.Error(e.error, (e.error as? SourceError.RateLimited)?.retryAfterSeconds)
-                    rateLimit.handle(e.error)
-                } else {
+                if (_state.value is UiState.Success) {
                     _loadMoreError.value = e.error
                     if (e.error is SourceError.RateLimited) rateLimit.handle(e.error)
+                } else {
+                    _state.value = UiState.Error(e.error, (e.error as? SourceError.RateLimited)?.retryAfterSeconds)
+                    rateLimit.handle(e.error)
                 }
             } catch (e: IOException) {
                 if (generation != loadGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.POPULAR, DiagnosticOutcome.OFFLINE)
-                if (refresh || _state.value !is UiState.Success) {
-                    _state.value = UiState.Error(SourceError.Offline)
-                } else {
+                if (_state.value is UiState.Success) {
                     _loadMoreError.value = SourceError.Offline
+                } else {
+                    _state.value = UiState.Error(SourceError.Offline)
                 }
             } catch (e: Exception) {
                 if (generation != loadGeneration) return@launch
                 diagnostics.record(DiagnosticOperation.POPULAR, DiagnosticOutcome.ERROR)
-                if (refresh || _state.value !is UiState.Success) {
-                    _state.value = UiState.Error(SourceError.Unknown(e.message.orEmpty()))
-                } else {
+                if (_state.value is UiState.Success) {
                     _loadMoreError.value = SourceError.Unknown(e.message.orEmpty())
+                } else {
+                    _state.value = UiState.Error(SourceError.Unknown(e.message.orEmpty()))
                 }
             } finally {
                 if (generation == loadGeneration) {

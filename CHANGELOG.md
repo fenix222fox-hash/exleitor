@@ -4,6 +4,22 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.8.1-test.1] - 2026-12-30
+
+Build de teste.
+
+### Corrigido
+
+- O login pelo site fica legível no celular, sem precisar ampliar a página
+- Nos filtros avançados, o teclado não esconde o botão Aplicar filtros, e a ação do teclado aplica os filtros
+- As tags dos detalhes ficam mais contrastadas nos temas claro, escuro e AMOLED
+- Populares mostra a última lista salva na hora e atualiza em segundo plano
+
+### Adicionado
+
+- Troca rápida de catálogo na barra da Busca. O ExHentai só aparece com a conta conectada. A troca limpa o cache de imagens
+- Toque longo nas tags dos detalhes para selecionar várias e buscar juntas
+
 ## [1.8.0] - 2026-12-30
 
 Versão estável. Instala por cima da 1.7.0, 1.7.1 e 1.7.2. Quem usa a 1.6.3 ou um build `1.8.0-test.*` precisa exportar o backup e desinstalar uma vez.

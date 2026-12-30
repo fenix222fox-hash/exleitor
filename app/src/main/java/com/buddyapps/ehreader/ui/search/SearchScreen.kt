@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -98,6 +102,9 @@ fun SearchScreen(
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val translatedOnly by viewModel.translatedOnly.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
+    val sourceSite by viewModel.sourceSite.collectAsStateWithLifecycle()
+    val loggedIn by viewModel.loggedIn.collectAsStateWithLifecycle()
+    var catalogMenuOpen by remember { mutableStateOf(false) }
     val minPages by viewModel.minPages.collectAsStateWithLifecycle()
     val maxPages by viewModel.maxPages.collectAsStateWithLifecycle()
     val excludedTags by viewModel.excludedTags.collectAsStateWithLifecycle()
@@ -141,6 +148,29 @@ fun SearchScreen(
                     )
                 },
                 actions = {
+                    Box {
+                        TextButton(onClick = { catalogMenuOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.search_catalog, sourceSite.displayLabel()))
+                        }
+                        DropdownMenu(expanded = catalogMenuOpen, onDismissRequest = { catalogMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(SourceSite.E_HENTAI.displayLabel()) },
+                                onClick = {
+                                    catalogMenuOpen = false
+                                    viewModel.switchCatalog(SourceSite.E_HENTAI)
+                                }
+                            )
+                            if (loggedIn) {
+                                DropdownMenuItem(
+                                    text = { Text(SourceSite.EX_HENTAI.displayLabel()) },
+                                    onClick = {
+                                        catalogMenuOpen = false
+                                        viewModel.switchCatalog(SourceSite.EX_HENTAI)
+                                    }
+                                )
+                            }
+                        }
+                    }
                     IconButton(
                         onClick = onSettings,
                         modifier = Modifier.heightIn(min = 48.dp)
@@ -171,9 +201,16 @@ fun SearchScreen(
                     previousOffset = offset
                 }
         }
-        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            androidx.compose.animation.AnimatedVisibility(visible = headerVisible || searchFocused) {
-                Column {
+        Column(modifier = Modifier.padding(padding).fillMaxSize().imePadding()) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = headerVisible || searchFocused || advancedOpen,
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
             TextField(
                 value = query,
                 onValueChange = viewModel::onQueryChange,
@@ -244,6 +281,42 @@ fun SearchScreen(
                 }
             }
 
+            if (languageMenuOpen) {
+                ModalBottomSheet(onDismissRequest = { languageMenuOpen = false }) {
+                    Text(
+                        stringResource(R.string.search_language_sheet),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    listOf(
+                        null to R.string.filter_language_all,
+                        "english" to R.string.language_english,
+                        "japanese" to R.string.language_japanese,
+                        "chinese" to R.string.language_chinese,
+                        "portuguese" to R.string.language_portuguese,
+                        "spanish" to R.string.language_spanish,
+                        "korean" to R.string.language_korean,
+                        "french" to R.string.language_french,
+                        "german" to R.string.language_german
+                    ).forEach { (code, labelRes) ->
+                        val selected = language == code
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    languageMenuOpen = false
+                                    viewModel.setLanguage(code)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(stringResource(labelRes), modifier = Modifier.weight(1f))
+                            if (selected) Text("✓", color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -279,30 +352,6 @@ fun SearchScreen(
                             },
                             modifier = Modifier.heightIn(min = 48.dp)
                         )
-                        DropdownMenu(
-                            expanded = languageMenuOpen,
-                            onDismissRequest = { languageMenuOpen = false }
-                        ) {
-                            listOf(
-                                null to R.string.filter_language_all,
-                                "english" to R.string.language_english,
-                                "japanese" to R.string.language_japanese,
-                                "portuguese" to R.string.language_portuguese,
-                                "spanish" to R.string.language_spanish,
-                                "chinese" to R.string.language_chinese,
-                                "korean" to R.string.language_korean,
-                                "french" to R.string.language_french,
-                                "german" to R.string.language_german
-                            ).forEach { (code, labelRes) ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(labelRes)) },
-                                    onClick = {
-                                        languageMenuOpen = false
-                                        viewModel.setLanguage(code)
-                                    }
-                                )
-                            }
-                        }
                     }
                 }
                 lazyItems(EhCategory.entries, key = { it.name }) { category ->
@@ -322,10 +371,10 @@ fun SearchScreen(
                 if (advancedOpen) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = minPages, onValueChange = { viewModel.setAdvancedFilters(it, maxPages, excludedTags) }, label = { Text(stringResource(R.string.search_min_pages)) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number), singleLine = true)
-                            OutlinedTextField(value = maxPages, onValueChange = { viewModel.setAdvancedFilters(minPages, it, excludedTags) }, label = { Text(stringResource(R.string.search_max_pages)) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number), singleLine = true)
+                            OutlinedTextField(value = minPages, onValueChange = { viewModel.setAdvancedFilters(it, maxPages, excludedTags) }, label = { Text(stringResource(R.string.search_min_pages)) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { viewModel.applyAdvancedFilters() }), singleLine = true)
+                            OutlinedTextField(value = maxPages, onValueChange = { viewModel.setAdvancedFilters(minPages, it, excludedTags) }, label = { Text(stringResource(R.string.search_max_pages)) }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { viewModel.applyAdvancedFilters() }), singleLine = true)
                         }
-                        OutlinedTextField(value = excludedTags, onValueChange = { viewModel.setAdvancedFilters(minPages, maxPages, it) }, label = { Text(stringResource(R.string.search_excluded_tags)) }, supportingText = { Text(stringResource(R.string.search_excluded_tags_hint)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = excludedTags, onValueChange = { viewModel.setAdvancedFilters(minPages, maxPages, it) }, label = { Text(stringResource(R.string.search_excluded_tags)) }, supportingText = { Text(stringResource(R.string.search_excluded_tags_hint)) }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { viewModel.applyAdvancedFilters() }), singleLine = true)
                         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(value = publishedFrom, onValueChange = { viewModel.setPublishedPeriod(it, publishedTo) }, label = { Text(stringResource(R.string.search_published_from)) }, placeholder = { Text(stringResource(R.string.date_placeholder)) }, modifier = Modifier.weight(1f), singleLine = true)
                             OutlinedTextField(value = publishedTo, onValueChange = { viewModel.setPublishedPeriod(publishedFrom, it) }, label = { Text(stringResource(R.string.search_published_to)) }, placeholder = { Text(stringResource(R.string.date_placeholder)) }, modifier = Modifier.weight(1f), singleLine = true)
@@ -365,7 +414,7 @@ fun SearchScreen(
                 }
             }
 
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (state == UiState.Loading) {
                     LazyVerticalGrid(columns = GridCells.Adaptive(minSize = 140.dp), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(6) { GallerySkeletonCard(grid = true) }
