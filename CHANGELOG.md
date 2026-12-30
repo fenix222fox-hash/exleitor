@@ -4,6 +4,27 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.8.0-test.1] - 2026-12-30
+
+Build de teste. Não substitui a 1.7.2 se a assinatura for a de debug.
+
+### Corrigido
+
+- Datas do E-Hentai passam a ser lidas em UTC e mostradas no fuso do aparelho
+- A busca recolhe a barra e os filtros ao rolar, e não repete chips já selecionados
+- A página de login cabe na largura da tela
+
+### Adicionado
+
+- Cores distintas por categoria
+- Comentários nos detalhes da galeria
+- Favoritos da conta E-Hentai na biblioteca
+- Login com cookies
+- Salvar a página atual e ir para um número de página no leitor
+- Botão para carregar a prévia só daquela galeria
+- Logs de diagnóstico com exportação e limpeza
+- Coração de favorito também em Populares
+
 ## [1.7.2] - 2026-12-29
 
 ### Alterado

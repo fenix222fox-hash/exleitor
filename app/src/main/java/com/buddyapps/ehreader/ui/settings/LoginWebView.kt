@@ -37,6 +37,10 @@ fun LoginWebView(modifier: Modifier = Modifier) {
         factory = {
             WebView(context).apply {
                 settings.javaScriptEnabled = true
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = true
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
                 settings.domStorageEnabled = true
                 settings.loadsImagesAutomatically = true
                 settings.allowFileAccess = false

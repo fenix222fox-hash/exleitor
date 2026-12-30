@@ -56,6 +56,7 @@ class ReaderViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
     private val diagnostics: DiagnosticLogger,
+    @com.buddyapps.ehreader.di.ImageHttpClient private val imageClient: okhttp3.OkHttpClient,
     @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -402,6 +403,17 @@ class ReaderViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(
                 state = UiState.Error(current.error, seconds)
             )
+        }
+    }
+
+    fun saveCurrentPage(onDone: (Boolean) -> Unit) {
+        val page = _uiState.value.pages.firstOrNull { it.pageNumber == _uiState.value.currentPage }
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { PageImageSaver.save(context, imageClient, page) }.getOrDefault(false)
+            }
+            diagnostics.event("reader", if (ok) "page saved" else "page save failed")
+            onDone(ok)
         }
     }
 

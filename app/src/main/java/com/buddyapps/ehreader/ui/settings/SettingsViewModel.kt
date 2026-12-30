@@ -173,6 +173,41 @@ class SettingsViewModel @Inject constructor(
     fun setVolumeKeysTurnPages(value: Boolean) = updateSetting { settingsRepository.updateVolumeKeysTurnPages(value) }
     fun setShowReaderPageIndicator(value: Boolean) = updateSetting { settingsRepository.updateShowReaderPageIndicator(value) }
     fun setIncludePrereleaseUpdates(value: Boolean) = updateSetting { settingsRepository.updateIncludePrereleaseUpdates(value) }
+    fun setDiagnosticLogsEnabled(value: Boolean) = updateSetting { settingsRepository.updateDiagnosticLogsEnabled(value) }
+
+    private val _logSizeBytes = MutableStateFlow(diagnostics.logSizeBytes())
+    val logSizeBytes: StateFlow<Long> = _logSizeBytes.asStateFlow()
+
+    fun refreshLogSize() { _logSizeBytes.value = diagnostics.logSizeBytes() }
+
+    fun clearDiagnostics() {
+        diagnostics.clear()
+        refreshLogSize()
+        _message.value = R.string.settings_diagnostics_cleared
+    }
+
+    fun loginWithCookies(memberId: String, passHash: String, igneous: String) {
+        if (_isLoggingIn.value) return
+        _isLoggingIn.value = true
+        _loginError.value = null
+        viewModelScope.launch {
+            try {
+                when (val result = authRepository.loginWithCookies(memberId, passHash, igneous)) {
+                    is LoginResult.Success -> {
+                        diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.SUCCESS)
+                        _sessionExpiration.value = authRepository.authExpirationTime()
+                        _message.value = R.string.settings_login_success
+                    }
+                    is LoginResult.Failure -> {
+                        diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.AUTH_REQUIRED)
+                        _loginError.value = result.message
+                    }
+                }
+            } finally {
+                _isLoggingIn.value = false
+            }
+        }
+    }
 
     fun refreshStorage() {
         viewModelScope.launch(Dispatchers.IO) {

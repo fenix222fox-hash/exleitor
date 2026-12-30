@@ -144,21 +144,32 @@ class GalleryDetailViewModel @Inject constructor(
         load()
     }
 
+    private val _previewSession = MutableStateFlow(false)
+    val previewSession: StateFlow<Boolean> = _previewSession.asStateFlow()
+
+    fun loadPreviewsForThisGallery() {
+        _previewSession.value = true
+        if (_previewPages.value.isEmpty() && !_previewLoading.value) {
+            previewJob?.cancel()
+            previewJob = viewModelScope.launch { loadPreviewChunk(0) }
+        }
+    }
+
     fun loadMorePreviews() {
-        if (!settingsRepository.settings.value.showGalleryPagePreviews) return
+        if (!settingsRepository.settings.value.showGalleryPagePreviews && !_previewSession.value) return
         if (_previewLoading.value || !_previewHasMore.value) return
         previewJob?.cancel()
         previewJob = viewModelScope.launch { loadPreviewChunk(previewChunk + 1) }
     }
 
     fun retryPreviews() {
-        if (!settingsRepository.settings.value.showGalleryPagePreviews) return
+        if (!settingsRepository.settings.value.showGalleryPagePreviews && !_previewSession.value) return
         previewJob?.cancel()
         previewJob = viewModelScope.launch { loadPreviewChunk(if (_previewPages.value.isEmpty()) 0 else previewChunk) }
     }
 
     private suspend fun loadPreviewChunk(chunkIndex: Int) {
-        if (!settingsRepository.settings.value.showGalleryPagePreviews) return
+        if (!settingsRepository.settings.value.showGalleryPagePreviews && !_previewSession.value) return
         _previewLoading.value = true
         _previewError.value = false
         try {
@@ -193,6 +204,7 @@ class GalleryDetailViewModel @Inject constructor(
                 previewChunk = 0
                 _previewHasMore.value = false
                 _previewError.value = false
+                _previewSession.value = false
                 if (settingsRepository.settings.value.showGalleryPagePreviews) loadPreviewChunk(0)
             } catch (e: SourceException) {
                 diagnostics.record(DiagnosticOperation.GALLERY_DETAIL, e.error.toDiagnosticOutcome())

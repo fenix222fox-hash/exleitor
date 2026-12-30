@@ -1,6 +1,8 @@
 package com.buddyapps.ehreader.data.parser
 
 import com.buddyapps.ehreader.domain.model.EhCategory
+import com.buddyapps.ehreader.domain.model.FavoriteFolder
+import com.buddyapps.ehreader.domain.model.GalleryComment
 import com.buddyapps.ehreader.domain.model.GalleryDetail
 import com.buddyapps.ehreader.domain.model.GalleryPage
 import com.buddyapps.ehreader.domain.model.GallerySummary
@@ -166,8 +168,34 @@ class EHentaiParser {
             ratingCount = ratingCount,
             favoriteCount = favoriteCount,
             tags = tags,
+            comments = parseComments(doc),
             sourceSite = sourceSite
         )
+    }
+
+    fun parseComments(doc: Document): List<GalleryComment> {
+        return doc.select(Selectors.COMMENT_BLOCK).mapNotNull { block ->
+            val meta = block.selectFirst(Selectors.COMMENT_META)?.text()?.trim().orEmpty()
+            val body = block.selectFirst(Selectors.COMMENT_BODY)?.text()?.trim().orEmpty()
+            if (meta.isBlank() && body.isBlank()) return@mapNotNull null
+            val author = block.selectFirst("${Selectors.COMMENT_META} a")?.text()?.trim()
+                ?: Regex("""(?i)by:\s*(.+)$""").find(meta)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            val posted = Regex("""(?i)posted on\s+(.+?)\s+by:""").find(meta)?.groupValues?.getOrNull(1)?.trim()
+                ?: meta
+            val score = block.selectFirst(Selectors.COMMENT_SCORE)?.text()?.trim().orEmpty()
+            GalleryComment(author = author.ifBlank { "—" }, postedAt = posted, score = score, body = body)
+        }
+    }
+
+    fun parseFavoriteFolders(html: String): List<FavoriteFolder> {
+        val doc = Jsoup.parse(html)
+        return doc.select(Selectors.FAVORITE_FOLDER).mapIndexedNotNull { index, folder ->
+            val parts = folder.select("div").map { it.text().trim() }.filter { it.isNotBlank() }
+            if (parts.isEmpty()) return@mapIndexedNotNull null
+            val count = parts.lastOrNull()?.toIntOrNull() ?: 0
+            val name = parts.firstOrNull().orEmpty().ifBlank { "Favorites $index" }
+            FavoriteFolder(index = index.coerceIn(0, 9), name = name, count = count)
+        }.take(10)
     }
 
     fun parseGalleryPageEntries(html: String, sourceSite: SourceSite): ParsedPageBatch {

@@ -50,6 +50,15 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            diagnosticLogger.crash(thread, error)
+            previous?.uncaughtException(thread, error)
+        }
+        diagnosticLogger.event(
+            "app",
+            "start version=${BuildConfig.VERSION_NAME} code=${BuildConfig.VERSION_CODE} sdk=${android.os.Build.VERSION.SDK_INT} device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+        )
         diagnosticLogger.record(DiagnosticOperation.APP_START, DiagnosticOutcome.SUCCESS)
         // Reescreve a existência dos downloads já salvos após a mudança de diretório.
         appScope.launch { runCatching { libraryRepository.migrateLegacyDownloadFiles() } }

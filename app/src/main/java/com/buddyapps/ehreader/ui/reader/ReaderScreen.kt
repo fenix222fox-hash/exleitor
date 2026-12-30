@@ -19,6 +19,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewCarousel
@@ -154,6 +156,32 @@ fun ReaderScreen(
     }
     var controlsVisible by remember { mutableStateOf(false) }
     var adjustmentsOpen by remember { mutableStateOf(false) }
+    var jumpOpen by remember { mutableStateOf(false) }
+    var jumpText by remember { mutableStateOf("") }
+    val readerContext = LocalContext.current
+    val storagePermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.saveCurrentPage { ok ->
+            android.widget.Toast.makeText(readerContext, readerContext.getString(if (ok) R.string.reader_save_page_done else R.string.reader_save_page_failed), android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            android.widget.Toast.makeText(readerContext, readerContext.getString(R.string.reader_save_page_failed), android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun savePage() {
+        if (android.os.Build.VERSION.SDK_INT < 29 && androidx.core.content.ContextCompat.checkSelfPermission(readerContext, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            storagePermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            viewModel.saveCurrentPage { ok ->
+                android.widget.Toast.makeText(readerContext, readerContext.getString(if (ok) R.string.reader_save_page_done else R.string.reader_save_page_failed), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    fun jumpTo(page: Int) {
+        val total = (ui.totalPages.takeIf { it > 0 } ?: pageCount).coerceAtLeast(1)
+        val target = page.coerceIn(1, total)
+        if (ui.readingMode.isPaged()) readerScope.launch { pagerState.scrollToPage(target - 1) }
+        else readerScope.launch { listState.scrollToItem(target - 1) }
+        viewModel.onPageChanged(target)
+    }
     DisposableEffect(activity) {
         val window = activity?.window
         val controller = if (window != null) WindowCompat.getInsetsController(window, window.decorView) else null
@@ -352,7 +380,7 @@ fun ReaderScreen(
                         Text(
                             text = stringResource(R.string.reader_page_indicator, scrubPage.toInt().coerceAtLeast(1), ui.totalPages.takeIf { it > 0 } ?: pageCount),
                             style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(end = 8.dp)
+                            modifier = Modifier.padding(end = 8.dp).clickable { jumpText = ui.currentPage.toString(); jumpOpen = true }
                         )
                         AccentSlider(
                             value = scrubPage.coerceIn(1f, (ui.totalPages.takeIf { it > 0 } ?: pageCount).toFloat().coerceAtLeast(1f)),
@@ -389,14 +417,45 @@ fun ReaderScreen(
                         IconButton(onClick = { adjustmentsOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.reader_adjustments))
                         }
+                        IconButton(onClick = ::savePage, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.reader_save_page))
+                        }
                     }
                 }
+            }
+
+            if (jumpOpen) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { jumpOpen = false },
+                    title = { Text(stringResource(R.string.reader_jump_title)) },
+                    text = {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = jumpText,
+                            onValueChange = { jumpText = it.filter(Char::isDigit) },
+                            label = { Text(stringResource(R.string.reader_jump_hint)) },
+                            singleLine = true
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val total = (ui.totalPages.takeIf { it > 0 } ?: pageCount).coerceAtLeast(1)
+                            val page = jumpText.toIntOrNull()
+                            if (page == null || page !in 1..total) {
+                                android.widget.Toast.makeText(readerContext, readerContext.getString(R.string.reader_jump_invalid, total), android.widget.Toast.LENGTH_SHORT).show()
+                            } else {
+                                jumpOpen = false
+                                jumpTo(page)
+                            }
+                        }) { Text(stringResource(R.string.reader_jump_confirm)) }
+                    },
+                    dismissButton = { TextButton(onClick = { jumpOpen = false }) { Text(stringResource(R.string.cd_close)) } }
+                )
             }
 
             if (appSettings.showReaderPageIndicator && !controlsVisible && ui.pages.isNotEmpty()) {
                 Text(
                     text = stringResource(R.string.reader_page_indicator, ui.currentPage, ui.totalPages.takeIf { it > 0 } ?: pageCount),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).clickable { jumpText = ui.currentPage.toString(); jumpOpen = true },
                     color = Color.White,
                     style = MaterialTheme.typography.labelLarge
                 )

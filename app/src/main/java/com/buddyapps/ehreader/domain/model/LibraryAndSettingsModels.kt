@@ -51,5 +51,6 @@ data class AppSettings(
     val diskCacheSizeMb: Int = 256,
     val volumeKeysTurnPages: Boolean = false,
     val showReaderPageIndicator: Boolean = true,
-    val includePrereleaseUpdates: Boolean = true
+    val includePrereleaseUpdates: Boolean = true,
+    val diagnosticLogsEnabled: Boolean = true
 )

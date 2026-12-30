@@ -52,6 +52,7 @@ fun PopularScreen(
     viewModel: PopularViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isLoadingMore by viewModel.isLoadingMore.collectAsStateWithLifecycle()
     val endReached by viewModel.endReached.collectAsStateWithLifecycle()
@@ -109,7 +110,9 @@ fun PopularScreen(
                                 summary = summary,
                                 onClick = { onOpenGallery(summary.gid, summary.token, summary.sourceSite) },
                                 sharedTransitionScope = sharedTransitionScope,
-                                animatedVisibilityScope = animatedVisibilityScope
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                onToggleFavorite = { viewModel.toggleFavorite(summary) },
+                                isFavorite = summary.gid in favoriteIds
                             )
                         }
                         item {

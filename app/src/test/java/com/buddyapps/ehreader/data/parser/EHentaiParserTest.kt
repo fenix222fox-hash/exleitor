@@ -72,6 +72,25 @@ class EHentaiParserTest {
         assertEquals(EhCategory.MISC, detail.category)
 
         assertFalse(detail.tags.isEmpty())
+        assertTrue(detail.comments.isEmpty())
+    }
+
+    @Test
+    fun `parseComments reads author score and body`() {
+        val html = """
+            <div id="cdiv">
+              <div class="c1">
+                <div class="c3">Posted on 28 December 2026, 20:43 by: <a href="#">reader</a></div>
+                <div class="c4">+4</div>
+                <div class="c6">A useful comment</div>
+              </div>
+            </div>
+        """.trimIndent()
+        val comments = parser.parseComments(org.jsoup.Jsoup.parse(html))
+        assertEquals(1, comments.size)
+        assertEquals("reader", comments[0].author)
+        assertEquals("+4", comments[0].score)
+        assertEquals("A useful comment", comments[0].body)
     }
 
     @Test

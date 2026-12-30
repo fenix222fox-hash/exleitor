@@ -129,8 +129,16 @@ class SettingsRepository @Inject constructor(
             diskCacheSizeMb = prefs.getInt(KEY_DISK_CACHE_SIZE, DEFAULT_DISK_CACHE_MB).coerceIn(64, 2048),
             volumeKeysTurnPages = prefs.getBoolean(KEY_VOLUME_KEYS, false),
             showReaderPageIndicator = prefs.getBoolean(KEY_PAGE_INDICATOR, true),
-            includePrereleaseUpdates = prefs.getBoolean(KEY_INCLUDE_PRERELEASE, true)
+            includePrereleaseUpdates = prefs.getBoolean(KEY_INCLUDE_PRERELEASE, true),
+            diagnosticLogsEnabled = prefs.getBoolean(KEY_DIAGNOSTIC_LOGS, defaultDiagnosticLogs())
         )
+    }
+
+    fun diagnosticLogsEnabled(): Boolean = prefs.getBoolean(KEY_DIAGNOSTIC_LOGS, defaultDiagnosticLogs())
+
+    private fun defaultDiagnosticLogs(): Boolean {
+        val version = com.buddyapps.ehreader.BuildConfig.VERSION_NAME
+        return version.contains("test") || version.contains("beta")
     }
 
     fun updateSourceSite(site: SourceSite) {
@@ -180,6 +188,7 @@ class SettingsRepository @Inject constructor(
     fun updateVolumeKeysTurnPages(value: Boolean) = updateSetting(KEY_VOLUME_KEYS, value) { it.copy(volumeKeysTurnPages = value) }
     fun updateShowReaderPageIndicator(value: Boolean) = updateSetting(KEY_PAGE_INDICATOR, value) { it.copy(showReaderPageIndicator = value) }
     fun updateIncludePrereleaseUpdates(value: Boolean) = updateSetting(KEY_INCLUDE_PRERELEASE, value) { it.copy(includePrereleaseUpdates = value) }
+    fun updateDiagnosticLogsEnabled(value: Boolean) = updateSetting(KEY_DIAGNOSTIC_LOGS, value) { it.copy(diagnosticLogsEnabled = value) }
 
     private val _recentSearches = MutableStateFlow(readStringList(KEY_RECENT_SEARCHES))
     val recentSearches: StateFlow<List<String>> = _recentSearches.asStateFlow()
@@ -309,6 +318,7 @@ class SettingsRepository @Inject constructor(
         private const val KEY_VOLUME_KEYS = "volume_keys_turn_pages"
         private const val KEY_PAGE_INDICATOR = "reader_page_indicator"
         private const val KEY_INCLUDE_PRERELEASE = "include_prerelease_updates"
+        private const val KEY_DIAGNOSTIC_LOGS = "diagnostic_logs_enabled"
         private const val KEY_RECENT_SEARCHES = "recent_searches"
         private const val KEY_TAG_HISTORY = "tag_history"
         private const val KEY_LAST_UPDATE_CHECK = "last_update_check"

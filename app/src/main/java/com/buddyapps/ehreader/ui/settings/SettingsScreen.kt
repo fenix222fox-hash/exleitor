@@ -55,6 +55,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -244,6 +245,36 @@ fun SettingsScreen(
                             if (isLoggingIn) CircularProgressIndicator(modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.onPrimary)
                             else Text(stringResource(R.string.settings_login))
                         }
+                        var cookieDialog by rememberSaveable { mutableStateOf(false) }
+                        OutlinedButton(
+                            onClick = { cookieDialog = true },
+                            enabled = !isLoggingIn,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)
+                        ) { Text(stringResource(R.string.settings_login_cookies)) }
+                        if (cookieDialog) {
+                            var memberId by rememberSaveable { mutableStateOf("") }
+                            var passHash by rememberSaveable { mutableStateOf("") }
+                            var igneous by rememberSaveable { mutableStateOf("") }
+                            AlertDialog(
+                                onDismissRequest = { cookieDialog = false },
+                                title = { Text(stringResource(R.string.settings_login_cookies)) },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(stringResource(R.string.settings_login_cookies_desc))
+                                        OutlinedTextField(memberId, { memberId = it }, label = { Text(stringResource(R.string.login_cookie_member)) }, singleLine = true)
+                                        OutlinedTextField(passHash, { passHash = it }, label = { Text(stringResource(R.string.login_cookie_hash)) }, singleLine = true)
+                                        OutlinedTextField(igneous, { igneous = it }, label = { Text(stringResource(R.string.login_cookie_igneous)) }, singleLine = true)
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        cookieDialog = false
+                                        viewModel.loginWithCookies(memberId, passHash, igneous)
+                                    }) { Text(stringResource(R.string.login_cookie_confirm)) }
+                                },
+                                dismissButton = { TextButton(onClick = { cookieDialog = false }) { Text(stringResource(R.string.cd_close)) } }
+                            )
+                        }
                         if (loginStatus.isLoggedIn) {
                             OutlinedButton(onClick = viewModel::logout, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
                                 Text(stringResource(R.string.settings_logout))
@@ -375,8 +406,8 @@ fun SettingsScreen(
                     item {
                         SettingsGroup {
                             SectionLabel(stringResource(R.string.settings_storage_title))
-                            Supporting(stringResource(R.string.settings_storage_size, storageBytes / (1024f * 1024f)))
-                            Supporting(stringResource(R.string.settings_storage_available, availableBytes / (1024f * 1024f)))
+                            Supporting(stringResource(R.string.settings_storage_size, com.buddyapps.ehreader.ui.common.formatStorageSize(storageBytes)))
+                            Supporting(stringResource(R.string.settings_storage_available, com.buddyapps.ehreader.ui.common.formatStorageSize(availableBytes)))
                             if (availableBytes < 512L * 1024L * 1024L) {
                                 Text(stringResource(R.string.settings_storage_low), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
                             }
@@ -428,14 +459,19 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    if (BuildConfig.BETA_DIAGNOSTICS) {
-                        item {
-                            SettingsGroup {
-                                SectionLabel(stringResource(R.string.settings_diagnostics_title))
-                                Supporting(stringResource(R.string.settings_diagnostics_desc))
-                                Button(onClick = { diagnosticsPicker.launch("exleitor-beta-logs.txt") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
-                                    Text(stringResource(R.string.settings_diagnostics_export))
-                                }
+                    item {
+                        val logSize by viewModel.logSizeBytes.collectAsStateWithLifecycle()
+                        androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refreshLogSize() }
+                        SettingsGroup {
+                            SectionLabel(stringResource(R.string.settings_diagnostics_title))
+                            Supporting(stringResource(R.string.settings_diagnostics_desc))
+                            SettingSwitch(R.string.settings_diagnostics_toggle, settings.diagnosticLogsEnabled, viewModel::setDiagnosticLogsEnabled)
+                            Supporting(stringResource(R.string.settings_diagnostics_size, com.buddyapps.ehreader.ui.common.formatStorageSize(logSize)))
+                            Button(onClick = { diagnosticsPicker.launch("exleitor-logs.txt") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.settings_diagnostics_export))
+                            }
+                            OutlinedButton(onClick = viewModel::clearDiagnostics, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.settings_diagnostics_clear))
                             }
                         }
                     }
