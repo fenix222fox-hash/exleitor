@@ -63,7 +63,7 @@ class EHentaiParser {
         val listContainer = doc.selectFirst(Selectors.LIST_CONTAINER)
         if (listContainer == null) {
             // Resultado vazio legítimo (busca sem galerias) não é erro.
-            if (listOf("no galleries found", "no results found", "no galleries to display")
+            if (listOf("no hits found", "no galleries found", "no results found", "no galleries to display")
                     .none(pageText::contains)) {
                 throw SourceException(SourceError.Unknown("A página não contém uma lista de galerias reconhecida"))
             }
