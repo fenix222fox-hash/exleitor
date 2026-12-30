@@ -117,10 +117,11 @@ private enum class SettingsSection { HOME, ACCOUNT, CATALOG, APPEARANCE, READER,
 fun SettingsScreen(
     onBack: () -> Unit,
     onCheckUpdates: () -> Unit = {},
+    openAccount: Boolean = false,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
-    var section by rememberSaveable { mutableStateOf(SettingsSection.HOME) }
+    var section by rememberSaveable { mutableStateOf(if (openAccount) SettingsSection.ACCOUNT else SettingsSection.HOME) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val customDownloadFolder by viewModel.customDownloadFolder.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -586,7 +587,10 @@ fun SettingsScreen(
                             }
                         }
                     )
-                    LoginWebView(modifier = Modifier.weight(1f).fillMaxWidth())
+                    LoginWebView(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        onEvent = viewModel::logLoginPage
+                    )
                     Button(
                         onClick = { viewModel.completeWebLogin(readLoginCookiesFromWebView()) },
                         enabled = !isLoggingIn,

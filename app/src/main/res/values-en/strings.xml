@@ -326,4 +326,7 @@
     <string name="detail_search_selected">Search selected (%1$d)</string>
     <string name="detail_clear_tag_selection">Clear selection</string>
     <string name="settings_exhentai_needs_login">Sign in to use ExHentai</string>
+    <string name="language_all">All</string>
+    <string name="settings_login_page_error">Could not open the login page</string>
+    <string name="settings_login_page_retry">Try again</string>
 </resources>

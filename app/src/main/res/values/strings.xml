@@ -410,4 +410,7 @@
     <string name="detail_search_selected">Buscar selecionadas (%1$d)</string>
     <string name="detail_clear_tag_selection">Limpar seleção</string>
     <string name="settings_exhentai_needs_login">Entre na conta para usar o ExHentai</string>
+    <string name="language_all">Todos</string>
+    <string name="settings_login_page_error">Não foi possível abrir a página de login</string>
+    <string name="settings_login_page_retry">Tentar novamente</string>
 </resources>

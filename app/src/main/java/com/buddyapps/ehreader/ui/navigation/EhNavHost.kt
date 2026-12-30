@@ -60,7 +60,7 @@ sealed interface EhRoute {
     data object Library : EhRoute
 
     @Serializable
-    data object Settings : EhRoute
+    data class Settings(val openAccount: Boolean = false) : EhRoute
 
     @Serializable
     data class Gallery(val gid: Long, val token: String, val sourceSite: SourceSite = SourceSite.E_HENTAI) : EhRoute
@@ -225,7 +225,8 @@ fun EhNavHost(
                     onOpenGallery = { gid, token, site ->
                         navController.navigate(EhRoute.Gallery(gid, token, site))
                     },
-                    onSettings = { navController.navigate(EhRoute.Settings) },
+                    onSettings = { navController.navigate(EhRoute.Settings()) },
+                    onOpenLogin = { navController.navigate(EhRoute.Settings(openAccount = true)) },
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this@composable
                 )
@@ -237,7 +238,8 @@ fun EhNavHost(
                     onOpenGallery = { gid, token, site ->
                         navController.navigate(EhRoute.Gallery(gid, token, site))
                     },
-                    onSettings = { navController.navigate(EhRoute.Settings) },
+                    onSettings = { navController.navigate(EhRoute.Settings()) },
+                    onOpenLogin = { navController.navigate(EhRoute.Settings(openAccount = true)) },
                     initialQuery = tag,
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this@composable
@@ -259,7 +261,7 @@ fun EhNavHost(
                     onOpenGallery = { gid, token, site ->
                         navController.navigate(EhRoute.Gallery(gid, token, site))
                     },
-                    onSettings = { navController.navigate(EhRoute.Settings) },
+                    onSettings = { navController.navigate(EhRoute.Settings()) },
                     onSearch = { navController.navigate(EhRoute.Search) { popUpTo(EhRoute.Search) { inclusive = false }; launchSingleTop = true } },
                     onPopular = { navController.navigate(EhRoute.Popular) { launchSingleTop = true } },
                     onOpenOffline = { gid, token, title, count, site ->
@@ -316,10 +318,12 @@ fun EhNavHost(
                 )
             }
 
-            composable<EhRoute.Settings> {
+            composable<EhRoute.Settings> { entry ->
+                val route = entry.toRoute<EhRoute.Settings>()
                 SettingsScreen(
                     onBack = { navController.popBackStack() },
-                    onCheckUpdates = onCheckUpdates
+                    onCheckUpdates = onCheckUpdates,
+                    openAccount = route.openAccount
                 )
             }
         }
