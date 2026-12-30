@@ -52,5 +52,5 @@ data class AppSettings(
     val volumeKeysTurnPages: Boolean = false,
     val showReaderPageIndicator: Boolean = true,
     val includePrereleaseUpdates: Boolean = true,
-    val diagnosticLogsEnabled: Boolean = true
+    val diagnosticLogsEnabled: Boolean = false
 )

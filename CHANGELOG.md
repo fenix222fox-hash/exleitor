@@ -4,39 +4,20 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
-## [1.8.0-test.3] - 2026-12-30
+## [1.8.0] - 2026-12-30
 
-Build de teste. Corrige o leitor depois de sair da conta no ExHentai.
-
-### Corrigido
-
-- Ao sair, a sessão é limpa e o catálogo volta para o E-Hentai.
-- O cache de imagens e as URLs resolvidas são limpos ao sair e ao trocar o catálogo.
-- Sem login, uma galeria marcada como ExHentai abre pelo E-Hentai.
-- O Referer das imagens segue o catálogo atual.
-- Falhas do Coil passam a aparecer no log, com host, status e tipo da resposta.
-- Telas de busca na pilha não recarregam todas quando uma configuração muda.
-
-## [1.8.0-test.2] - 2026-12-30
-
-Build de teste. Corrige o leitor em branco.
-
-### Corrigido
-
-- O leitor esperava a URL da página e o Coil cancelava o pedido anterior. O retry tratava esse cancelamento como falha de conexão e a tela ficava vazia.
-- Pedidos cancelados não são mais repetidos.
-- Enquanto a imagem carrega aparece um indicador. Se falhar, aparece o erro e o botão Tentar novamente.
-- Os logs de imagem passam a registrar host, código HTTP e a classe da exceção, sem query, token ou cookie.
-
-## [1.8.0-test.1] - 2026-12-30
-
-Build de teste. Não substitui a 1.7.2 se a assinatura for a de debug.
+Versão estável. Instala por cima da 1.7.0, 1.7.1 e 1.7.2. Quem usa a 1.6.3 ou um build `1.8.0-test.*` precisa exportar o backup e desinstalar uma vez.
 
 ### Corrigido
 
 - Datas do E-Hentai passam a ser lidas em UTC e mostradas no fuso do aparelho
 - A busca recolhe a barra e os filtros ao rolar, e não repete chips já selecionados
 - A página de login cabe na largura da tela
+- O leitor espera a URL da página, mostra carregamento e, se a imagem falhar, mostra o erro e Tentar novamente
+- Pedidos de imagem cancelados não são repetidos
+- Ao sair, a sessão é limpa, o catálogo volta para o E-Hentai e o cache de imagens é apagado
+- Sem login, uma galeria marcada como ExHentai abre pelo E-Hentai
+- Só a tela de busca visível recarrega quando uma configuração muda
 
 ### Adicionado
 
@@ -46,7 +27,7 @@ Build de teste. Não substitui a 1.7.2 se a assinatura for a de debug.
 - Login com cookies
 - Salvar a página atual e ir para um número de página no leitor
 - Botão para carregar a prévia só daquela galeria
-- Logs de diagnóstico com exportação e limpeza
+- Logs de diagnóstico com exportação e limpeza, desligados por padrão na versão estável
 - Coração de favorito também em Populares
 
 ## [1.7.2] - 2026-12-29

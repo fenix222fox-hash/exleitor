@@ -136,10 +136,8 @@ class SettingsRepository @Inject constructor(
 
     fun diagnosticLogsEnabled(): Boolean = prefs.getBoolean(KEY_DIAGNOSTIC_LOGS, defaultDiagnosticLogs())
 
-    private fun defaultDiagnosticLogs(): Boolean {
-        val version = com.buddyapps.ehreader.BuildConfig.VERSION_NAME
-        return version.contains("test") || version.contains("beta")
-    }
+    private fun defaultDiagnosticLogs(): Boolean =
+        DiagnosticLogDefaults.enabledByDefault(com.buddyapps.ehreader.BuildConfig.DEBUG)
 
     fun updateSourceSite(site: SourceSite) {
         prefs.edit().putString(KEY_SOURCE_SITE, site.name).apply()

@@ -48,6 +48,7 @@ class DiagnosticLogger @Inject constructor(
     }
 
     fun crash(thread: Thread, error: Throwable) {
+        if (!isEnabled()) return
         val writer = StringWriter()
         error.printStackTrace(PrintWriter(writer))
         appendSync("crash thread=${thread.name}\n${LogRedactor.redact(writer.toString())}")
