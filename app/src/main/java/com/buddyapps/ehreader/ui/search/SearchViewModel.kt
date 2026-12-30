@@ -334,7 +334,11 @@ class SearchViewModel @Inject constructor(
                 _state.value = if (items.isEmpty() && !filter.hasPublishedPeriod()) UiState.Empty else UiState.Success(items)
                 diagnostics.record(DiagnosticOperation.SEARCH, if (items.isEmpty()) DiagnosticOutcome.EMPTY else DiagnosticOutcome.SUCCESS, DiagnosticDetail.THUMBNAIL_BATCH, sourceSite = settings.settings.value.sourceSite, layout = settings.settings.value.galleryListLayout, coverCount = result.items.count { it.coverUrl.isNotBlank() })
             } catch (e: SourceException) {
-                diagnostics.record(DiagnosticOperation.SEARCH, e.error.toDiagnosticOutcome())
+                diagnostics.record(
+                    DiagnosticOperation.SEARCH,
+                    e.error.toDiagnosticOutcome(),
+                    reason = "${e.error::class.simpleName}:${e.message}"
+                )
                 if (generation != loadGeneration) return@launch
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) {
                     _state.value = UiState.Error(
@@ -352,7 +356,7 @@ class SearchViewModel @Inject constructor(
                 throw e
             } catch (e: IOException) {
                 if (generation != loadGeneration) return@launch
-                diagnostics.record(DiagnosticOperation.SEARCH, DiagnosticOutcome.OFFLINE)
+                diagnostics.record(DiagnosticOperation.SEARCH, DiagnosticOutcome.OFFLINE, reason = "IOException:${e.javaClass.simpleName}")
                 val error = SourceError.Offline
                 if (generation != loadGeneration) return@launch
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) {
@@ -362,7 +366,7 @@ class SearchViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 if (generation != loadGeneration) return@launch
-                diagnostics.record(DiagnosticOperation.SEARCH, DiagnosticOutcome.ERROR)
+                diagnostics.record(DiagnosticOperation.SEARCH, DiagnosticOutcome.ERROR, reason = "${e.javaClass.simpleName}:${e.message.orEmpty()}")
                 val error = SourceError.Unknown(e.message.orEmpty())
                 if (refresh || _state.value !is UiState.Success<List<GallerySummary>>) _state.value = UiState.Error(error)
                 else _loadMoreError.value = error

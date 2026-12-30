@@ -4,56 +4,26 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
-## [1.8.1-test.4] - 2026-12-30
+## [1.8.1] - 2026-12-30
 
-Build de teste.
+Versão estável. Instala por cima da 1.8.0. Quem usa um build `1.8.1-test.*` precisa exportar o backup e desinstalar uma vez, porque esses APKs usam outra chave.
 
 ### Corrigido
 
+- O login pelo site fica legível e mostra a página, inclusive o desafio do Cloudflare
 - Os filtros avançados abrem numa folha, e a grade da busca não fica cortada
-- Sair da conta passa a registrar logout no log
-- Uma falha não tratada grava a exceção no log de diagnóstico
-
-## [1.8.1-test.3] - 2026-12-30
-
-Build de teste.
-
-### Corrigido
-
-- Com os filtros avançados abertos, a grade da busca volta a usar a altura restante
+- Uma busca sem resultados mostra a lista vazia, em vez de erro
+- Falhas de busca registram a classe e o motivo no log
+- Sair da conta registra logout
 
 ### Adicionado
 
-- Puxar para atualizar na Busca, em Populares e nos favoritos da conta
-- A próxima página carrega sozinha ao chegar perto do fim da lista
-
-## [1.8.1-test.2] - 2026-12-30
-
-Build de teste.
-
-### Corrigido
-
-- O login pelo site volta a mostrar a página, inclusive o desafio do Cloudflare, com carregamento e nova tentativa
-- A grade da busca ocupa o espaço até a barra inferior
-- Sem login, o menu de catálogo mostra o ExHentai com o aviso para entrar na conta
-- Na lista de idioma, a primeira opção diz Todos
-- Filtros avançados e Limpar tudo ficam na mesma linha
-
-## [1.8.1-test.1] - 2026-12-30
-
-Build de teste.
-
-### Corrigido
-
-- O login pelo site fica legível no celular, sem precisar ampliar a página
-- Nos filtros avançados, o teclado não esconde o botão Aplicar filtros, e a ação do teclado aplica os filtros
-- As tags dos detalhes ficam mais contrastadas nos temas claro, escuro e AMOLED
-- Populares mostra a última lista salva na hora e atualiza em segundo plano
-
-### Adicionado
-
-- Troca rápida de catálogo na barra da Busca. O ExHentai só aparece com a conta conectada. A troca limpa o cache de imagens
-- Toque longo nas tags dos detalhes para selecionar várias e buscar juntas
+- Troca rápida de catálogo na barra da Busca
+- Toque longo nas tags dos detalhes para buscar várias juntas
+- Lista de idioma no lugar do menu
+- Puxar para atualizar e carregamento automático da próxima página
+- Tags dos detalhes com mais contraste
+- Populares mostra a última lista salva e atualiza em segundo plano
 
 ## [1.8.0] - 2026-12-30
 

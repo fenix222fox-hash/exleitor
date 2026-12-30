@@ -35,12 +35,14 @@ class DiagnosticLogger @Inject constructor(
         detail: DiagnosticDetail = DiagnosticDetail.NONE,
         sourceSite: SourceSite? = null,
         layout: GalleryListLayout? = null,
-        coverCount: Int? = null
+        coverCount: Int? = null,
+        reason: String? = null
     ) {
         val source = sourceSite?.name?.lowercase(Locale.ROOT) ?: "na"
         val selectedLayout = layout?.name?.lowercase(Locale.ROOT) ?: "na"
         val covers = coverCount?.coerceIn(0, 200)?.toString() ?: "na"
-        append("operation=${operation.code} outcome=${outcome.code} detail=${detail.code} source=$source layout=$selectedLayout covers=$covers")
+        val detailText = reason?.let { LogRedactor.redact(it).replace(Regex("\\s+"), " ").take(80) }?.ifBlank { null } ?: detail.code
+        append("operation=${operation.code} outcome=${outcome.code} detail=$detailText source=$source layout=$selectedLayout covers=$covers")
     }
 
     fun event(tag: String, message: String) {

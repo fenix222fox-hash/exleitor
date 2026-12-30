@@ -57,6 +57,14 @@ class EHentaiParserTest {
     }
 
     @Test
+    fun `parseGalleryList treats no hits found as an empty result`() {
+        val html = "<html><body><p>No hits found</p></body></html>"
+        val result = parser.parseGalleryList(html, SourceSite.E_HENTAI)
+        assertTrue(result.items.isEmpty())
+        assertFalse(result.hasMore)
+    }
+
+    @Test
     fun `parseGalleryDetail returns full detail`() {
         val html = readFixture("gallery_detail.html")
         val detail = parser.parseGalleryDetail(html, 123456L, "abcdef1234", SourceSite.E_HENTAI)
