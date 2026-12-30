@@ -55,6 +55,7 @@ class ReaderViewModel @Inject constructor(
     private val source: HentaiSource,
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
+    private val authRepository: com.buddyapps.ehreader.data.network.AuthRepository,
     private val diagnostics: DiagnosticLogger,
     @com.buddyapps.ehreader.di.ImageHttpClient private val imageClient: okhttp3.OkHttpClient,
     @ApplicationContext private val context: Context,
@@ -119,7 +120,10 @@ class ReaderViewModel @Inject constructor(
         this.galleryTitle = title
         this.startPage = startPage
         this.knownPageCount = pageCount
-        this.currentSite = sourceSite
+        this.currentSite = com.buddyapps.ehreader.data.network.ImageRefererPolicy.siteForLoggedOutRoute(
+            sourceSite,
+            authRepository.loginStatus.value.isLoggedIn
+        )
         this.offlineOnly = offlineOnly
         bound = gid > 0L && token.isNotBlank()
         bindGeneration++

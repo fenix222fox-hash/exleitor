@@ -47,6 +47,7 @@ class GalleryDetailViewModel @Inject constructor(
     private val downloadManager: DownloadManagerRepository,
     private val diagnostics: DiagnosticLogger,
     private val settingsRepository: SettingsRepository,
+    private val authRepository: com.buddyapps.ehreader.data.network.AuthRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -58,7 +59,10 @@ class GalleryDetailViewModel @Inject constructor(
     fun setGallery(gid: Long, token: String, site: SourceSite) {
         currentGid = gid
         currentToken = token
-        currentSite = site
+        currentSite = com.buddyapps.ehreader.data.network.ImageRefererPolicy.siteForLoggedOutRoute(
+            site,
+            authRepository.loginStatus.value.isLoggedIn
+        )
         galleryId.value = gid
     }
 

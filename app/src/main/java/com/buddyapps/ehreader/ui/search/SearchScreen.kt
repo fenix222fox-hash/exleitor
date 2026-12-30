@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.EhCategory
 import com.buddyapps.ehreader.domain.model.SourceSite
@@ -87,6 +88,12 @@ fun SearchScreen(
 
     LaunchedEffect(initialQuery) {
         viewModel.start(initialQuery)
+    }
+    val searchLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(searchLifecycle) {
+        searchLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            viewModel.onVisible()
+        }
     }
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val translatedOnly by viewModel.translatedOnly.collectAsStateWithLifecycle()

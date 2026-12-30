@@ -38,7 +38,7 @@ class EHentaiSource @Inject constructor(
     private val siteThumbPageSizeCache = LruCache<String, Int>(24)
 
     // Cache em memória de URLs resolvidas do leitor (/s/...)
-    private val resolvedImageCache = LruCache<String, GalleryPage>(256)
+    private val resolvedImageCache = ResolvedImageCache(256)
 
     private fun currentSite(): SourceSite = settingsRepository.settings.value.sourceSite
 
@@ -188,6 +188,13 @@ class EHentaiSource @Inject constructor(
             totalPages = totalPages,
             hasMore = if (totalPages <= 0) chunkPages.isNotEmpty() else chunkIndex + 1 < totalChunks && chunkPages.isNotEmpty()
         )
+    }
+
+    override fun clearImageCaches() {
+        galleryPagesCache.evictAll()
+        galleryTotalsCache.evictAll()
+        siteThumbPageSizeCache.evictAll()
+        resolvedImageCache.clear()
     }
 
     override suspend fun resolvePageImage(

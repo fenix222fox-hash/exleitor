@@ -83,7 +83,29 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
                     .maxSizeBytes(diskCacheMb.toLong() * 1024L * 1024L)
                     .build()
             }
-            .okHttpClient(imageHttpClient.newBuilder().addInterceptor(ImageRetryInterceptor(
+            .eventListener(object : coil.EventListener {
+                override fun onError(request: coil.request.ImageRequest, result: coil.request.ErrorResult) {
+                    val throwable = result.throwable
+                    val host = (request.data as? String)?.let { runCatching { java.net.URI(it).host }.getOrNull() } ?: "local"
+                    val status = (throwable as? coil.network.HttpException)?.response?.code
+                    diagnosticLogger.event(
+                        "image",
+                        "coil-error host=$host status=${status ?: "none"} exception=${throwable.javaClass.simpleName} message=${throwable.message.orEmpty().take(120)}"
+                    )
+                }
+            })
+            .okHttpClient(imageHttpClient.newBuilder()
+                .addInterceptor { chain ->
+                    val response = chain.proceed(chain.request())
+                    val type = response.header("Content-Type").orEmpty().substringBefore(';').trim()
+                    if (response.isSuccessful && type.isNotBlank() && !type.startsWith("image/") && type != "application/octet-stream") {
+                        diagnosticLogger.event("image", "non-image host=${chain.request().url.host} status=${response.code} type=$type")
+                        response.close()
+                        throw java.io.IOException("Non-image response")
+                    }
+                    response
+                }
+                .addInterceptor(ImageRetryInterceptor(
                 onRetry = { failure ->
                     diagnosticLogger.record(DiagnosticOperation.BETA_IMAGE_RETRY, DiagnosticOutcome.RETRY, if (failure.httpCode == null) DiagnosticDetail.CONNECTION else DiagnosticDetail.TRANSIENT_HTTP)
                     diagnosticLogger.event("image", failure.logLine("retry"))

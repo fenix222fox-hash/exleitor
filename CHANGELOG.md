@@ -4,6 +4,19 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.8.0-test.3] - 2026-12-30
+
+Build de teste. Corrige o leitor depois de sair da conta no ExHentai.
+
+### Corrigido
+
+- Ao sair, a sessão é limpa e o catálogo volta para o E-Hentai.
+- O cache de imagens e as URLs resolvidas são limpos ao sair e ao trocar o catálogo.
+- Sem login, uma galeria marcada como ExHentai abre pelo E-Hentai.
+- O Referer das imagens segue o catálogo atual.
+- Falhas do Coil passam a aparecer no log, com host, status e tipo da resposta.
+- Telas de busca na pilha não recarregam todas quando uma configuração muda.
+
 ## [1.8.0-test.2] - 2026-12-30
 
 Build de teste. Corrige o leitor em branco.

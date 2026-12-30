@@ -34,7 +34,8 @@ object NetworkAndDatabaseModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(
-        cookieJar: PersistentCookieJar
+        cookieJar: PersistentCookieJar,
+        settingsRepository: com.buddyapps.ehreader.data.settings.SettingsRepository
     ): OkHttpClient {
         return OkHttpClient.Builder()
             .cookieJar(cookieJar)
@@ -50,12 +51,13 @@ object NetworkAndDatabaseModule {
                     reqBuilder.header("User-Agent", RequestCoordinator.REALISTIC_USER_AGENT)
                 }
                 if (original.header("Referer").isNullOrBlank()) {
-                    val host = original.url.host
-                    if (host.contains("exhentai")) {
-                        reqBuilder.header("Referer", "https://exhentai.org/")
-                    } else {
-                        reqBuilder.header("Referer", "https://e-hentai.org/")
-                    }
+                    reqBuilder.header(
+                        "Referer",
+                        com.buddyapps.ehreader.data.network.ImageRefererPolicy.refererFor(
+                            original.url.host,
+                            settingsRepository.settings.value.sourceSite
+                        )
+                    )
                 }
                 chain.proceed(reqBuilder.build())
             }

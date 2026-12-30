@@ -292,6 +292,7 @@ class AuthRepository @Inject constructor(
     fun logout() {
         cookieJar.clearAuthCookies()
         settingsRepository.clearCredentials()
+        settingsRepository.updateSourceSite(com.buddyapps.ehreader.data.network.ImageRefererPolicy.siteAfterLogout())
         clearBrowserCookies()
         _loginStatus.value = buildCurrentStatus()
     }

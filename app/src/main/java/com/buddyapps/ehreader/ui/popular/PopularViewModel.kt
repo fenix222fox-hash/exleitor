@@ -67,15 +67,15 @@ class PopularViewModel @Inject constructor(
     private var loadGeneration: Long = 0L
     private val rateLimit = RateLimitController(scope = viewModelScope, onCountdown = ::setCountdown, onRetry = { load(true) })
 
+    private var loadedCatalog: Pair<com.buddyapps.ehreader.domain.model.SourceSite, com.buddyapps.ehreader.domain.model.GalleryListLayout>? = null
+
     init {
         load(true)
-        viewModelScope.launch {
-            settings.settings
-                .map { it.sourceSite to it.galleryListLayout }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect { load(true) }
-        }
+    }
+
+    fun onVisible() {
+        val catalog = settings.settings.value.sourceSite to settings.settings.value.galleryListLayout
+        if (loadedCatalog != null && loadedCatalog != catalog) load(true)
     }
     fun retry() = load(true)
     fun loadMore() {
@@ -89,6 +89,7 @@ class PopularViewModel @Inject constructor(
     }
 
     private fun load(refresh: Boolean) {
+        loadedCatalog = settings.settings.value.sourceSite to settings.settings.value.galleryListLayout
         loadJob?.cancel()
         rateLimit.cancel()
         val generation = ++loadGeneration

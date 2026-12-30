@@ -31,8 +31,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
@@ -110,15 +108,11 @@ class SearchViewModel @Inject constructor(
     )
 
     private var started = false
+    private var loadedCatalog: Pair<com.buddyapps.ehreader.domain.model.SourceSite, com.buddyapps.ehreader.domain.model.GalleryListLayout>? = null
 
-    init {
-        viewModelScope.launch {
-            settings.settings
-                .map { it.sourceSite to it.galleryListLayout }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect { load(refresh = true) }
-        }
+    fun onVisible() {
+        val catalog = settings.settings.value.sourceSite to settings.settings.value.galleryListLayout
+        if (started && loadedCatalog != null && loadedCatalog != catalog) load(refresh = true)
     }
 
     fun start(initialQuery: String = "") {
@@ -283,6 +277,7 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun load(refresh: Boolean, isRateLimitRetry: Boolean = false) {
+        loadedCatalog = settings.settings.value.sourceSite to settings.settings.value.galleryListLayout
         loadJob?.cancel()
         if (!isRateLimitRetry) rateLimit.cancel()
         val generation = ++loadGeneration

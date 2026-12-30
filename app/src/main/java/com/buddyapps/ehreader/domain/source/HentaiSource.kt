@@ -34,6 +34,8 @@ interface HentaiSource {
         site: SourceSite? = null
     ): PageChunk
 
+    fun clearImageCaches() {}
+
     suspend fun resolvePageImage(
         page: GalleryPage,
         preferOriginal: Boolean = false,

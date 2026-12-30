@@ -45,6 +45,7 @@ class SettingsViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val libraryDao: LibraryDao,
     private val diagnostics: DiagnosticLogger,
+    private val hentaiSource: com.buddyapps.ehreader.domain.source.HentaiSource,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -136,7 +137,10 @@ class SettingsViewModel @Inject constructor(
 
     fun logout() {
         authRepository.logout()
+        hentaiSource.clearImageCaches()
+        clearImageCache()
         diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.SUCCESS)
+        diagnostics.event("session", "logout source=e_hentai caches_cleared")
         _loginError.value = null
         _message.value = R.string.settings_logout_done
     }
@@ -150,7 +154,12 @@ class SettingsViewModel @Inject constructor(
         diagnostics.record(DiagnosticOperation.SETTINGS_CHANGE, DiagnosticOutcome.SUCCESS)
     }
 
-    fun setSourceSite(site: SourceSite) = updateSetting { settingsRepository.updateSourceSite(site) }
+    fun setSourceSite(site: SourceSite) = updateSetting {
+        settingsRepository.updateSourceSite(site)
+        hentaiSource.clearImageCaches()
+        clearImageCache()
+        diagnostics.event("session", "source=${site.name.lowercase()}")
+    }
     fun setGalleryListLayout(layout: GalleryListLayout) = updateSetting { settingsRepository.updateGalleryListLayout(layout) }
     fun setThemeFlavor(flavor: ThemeFlavor) = updateSetting { settingsRepository.updateThemeFlavor(flavor) }
     fun setThemeMode(mode: ThemeMode) = updateSetting { settingsRepository.updateThemeMode(mode) }
