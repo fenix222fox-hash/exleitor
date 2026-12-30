@@ -82,6 +82,7 @@ import com.buddyapps.ehreader.ui.common.displayMessage
 fun SearchScreen(
     onOpenGallery: (Long, String, SourceSite) -> Unit,
     onSettings: () -> Unit,
+    onOpenLogin: () -> Unit = onSettings,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier,
@@ -160,15 +161,24 @@ fun SearchScreen(
                                     viewModel.switchCatalog(SourceSite.E_HENTAI)
                                 }
                             )
-                            if (loggedIn) {
-                                DropdownMenuItem(
-                                    text = { Text(SourceSite.EX_HENTAI.displayLabel()) },
-                                    onClick = {
-                                        catalogMenuOpen = false
-                                        viewModel.switchCatalog(SourceSite.EX_HENTAI)
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(SourceSite.EX_HENTAI.displayLabel())
+                                        if (!loggedIn) {
+                                            Text(
+                                                stringResource(R.string.settings_exhentai_needs_login),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
-                                )
-                            }
+                                },
+                                onClick = {
+                                    catalogMenuOpen = false
+                                    if (loggedIn) viewModel.switchCatalog(SourceSite.EX_HENTAI) else onOpenLogin()
+                                }
+                            )
                         }
                     }
                     IconButton(
@@ -201,15 +211,22 @@ fun SearchScreen(
                     previousOffset = offset
                 }
         }
-        Column(modifier = Modifier.padding(padding).fillMaxSize().imePadding()) {
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.padding(padding).fillMaxSize().imePadding()) {
+        val headerMaxHeight = maxHeight * 0.62f
+        Column(modifier = Modifier.fillMaxSize()) {
             androidx.compose.animation.AnimatedVisibility(
-                visible = headerVisible || searchFocused || advancedOpen,
-                modifier = Modifier.weight(1f, fill = false)
+                visible = headerVisible || searchFocused || advancedOpen
             ) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .then(
+                            if (advancedOpen) {
+                                Modifier.heightIn(max = headerMaxHeight).verticalScroll(rememberScrollState())
+                            } else {
+                                Modifier
+                            }
+                        )
                 ) {
             TextField(
                 value = query,
@@ -289,7 +306,7 @@ fun SearchScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     listOf(
-                        null to R.string.filter_language_all,
+                        null to R.string.language_all,
                         "english" to R.string.language_english,
                         "japanese" to R.string.language_japanese,
                         "chinese" to R.string.language_chinese,
@@ -365,8 +382,18 @@ fun SearchScreen(
             }
 
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                TextButton(onClick = { advancedOpen = !advancedOpen }) {
-                    Text(stringResource(if (advancedOpen) R.string.search_advanced_hide else R.string.search_advanced_show))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { advancedOpen = !advancedOpen }) {
+                        Text(stringResource(if (advancedOpen) R.string.search_advanced_hide else R.string.search_advanced_show))
+                    }
+                    if (query.isNotBlank() || categories.isNotEmpty() || translatedOnly || language != null || minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank() || publishedFrom.isNotBlank() || publishedTo.isNotBlank()) {
+                        TextButton(onClick = viewModel::clearAllFilters) {
+                            Text(stringResource(R.string.search_clear_all))
+                        }
+                    }
                 }
                 if (advancedOpen) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -400,14 +427,13 @@ fun SearchScreen(
                 }
             }
 
-            val hasActiveFilters = query.isNotBlank() || categories.isNotEmpty() || translatedOnly || language != null || minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank() || publishedFrom.isNotBlank() || publishedTo.isNotBlank()
-            if (hasActiveFilters) {
+            val hasFilterChips = query.isNotBlank() || publishedFrom.isNotBlank() || publishedTo.isNotBlank() || minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank()
+            if (hasFilterChips) {
                 val clearFilterCd = stringResource(R.string.cd_clear_filter)
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (query.isNotBlank()) item { FilterChip(true, onClick = { viewModel.clearQuery() }, label = { Text(query) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
                     if (publishedFrom.isNotBlank() || publishedTo.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setPublishedPeriod("", ""); viewModel.applyAdvancedFilters() }, label = { Text("${publishedFrom.ifBlank { "…" }} – ${publishedTo.ifBlank { "…" }}") }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
                     if (minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setAdvancedFilters("", "", ""); viewModel.applyAdvancedFilters() }, label = { Text(stringResource(R.string.search_advanced_filters_active)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
-                    item { TextButton(onClick = viewModel::clearAllFilters) { Text(stringResource(R.string.search_clear_all)) } }
                 }
             }
 
@@ -454,6 +480,7 @@ fun SearchScreen(
                     }
                 }
             }
+        }
         }
     }
 }

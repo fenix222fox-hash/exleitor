@@ -187,6 +187,10 @@ class SettingsViewModel @Inject constructor(
     fun setIncludePrereleaseUpdates(value: Boolean) = updateSetting { settingsRepository.updateIncludePrereleaseUpdates(value) }
     fun setDiagnosticLogsEnabled(value: Boolean) = updateSetting { settingsRepository.updateDiagnosticLogsEnabled(value) }
 
+    fun logLoginPage(message: String) {
+        diagnostics.event("login-webview", message)
+    }
+
     private val _logSizeBytes = MutableStateFlow(diagnostics.logSizeBytes())
     val logSizeBytes: StateFlow<Long> = _logSizeBytes.asStateFlow()
 

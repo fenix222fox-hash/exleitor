@@ -4,6 +4,18 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.8.1-test.2] - 2026-12-30
+
+Build de teste.
+
+### Corrigido
+
+- O login pelo site volta a mostrar a página, inclusive o desafio do Cloudflare, com carregamento e nova tentativa
+- A grade da busca ocupa o espaço até a barra inferior
+- Sem login, o menu de catálogo mostra o ExHentai com o aviso para entrar na conta
+- Na lista de idioma, a primeira opção diz Todos
+- Filtros avançados e Limpar tudo ficam na mesma linha
+
 ## [1.8.1-test.1] - 2026-12-30
 
 Build de teste.
