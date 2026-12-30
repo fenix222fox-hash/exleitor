@@ -3,8 +3,15 @@ package com.buddyapps.ehreader.ui.reader
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -12,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -42,6 +50,9 @@ fun ZoomablePage(
 ) {
     var scale by remember(page.pageNumber) { mutableFloatStateOf(1f) }
     var offset by remember(page.pageNumber) { mutableStateOf(Offset.Zero) }
+    var retryKey by remember(page.pageNumber) { mutableStateOf(0) }
+    var loading by remember(page.pageNumber, page.resolvedImageUrl, page.localFilePath, retryKey) { mutableStateOf(true) }
+    var failed by remember(page.pageNumber, page.resolvedImageUrl, page.localFilePath, retryKey) { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -134,20 +145,50 @@ fun ZoomablePage(
         val imageModel = page.localFilePath?.let { path ->
             if (path.startsWith("content://")) Uri.parse(path) else File(path)
         } ?: page.resolvedImageUrl
-            ?: page.thumbnailUrl
-        AsyncImage(
-            model = imageModel,
-            contentDescription = stringResource(R.string.cd_reader_page, page.pageNumber),
-            contentScale = ContentScale.Fit,
-            colorFilter = ColorFilter.colorMatrix(readerColorMatrix(saturation, contrast)),
-            modifier = Modifier.fillMaxSize(),
-            onSuccess = { state ->
-                val drawable = state.result.drawable
-                if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
-                    onImageSize?.invoke(drawable.intrinsicWidth, drawable.intrinsicHeight)
+        if (imageModel == null) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        } else {
+            androidx.compose.runtime.key(retryKey) {
+            AsyncImage(
+                model = imageModel,
+                contentDescription = stringResource(R.string.cd_reader_page, page.pageNumber),
+                contentScale = ContentScale.Fit,
+                colorFilter = ColorFilter.colorMatrix(readerColorMatrix(saturation, contrast)),
+                modifier = Modifier.fillMaxSize(),
+                onLoading = { loading = true; failed = false },
+                onSuccess = { state ->
+                    loading = false
+                    failed = false
+                    val drawable = state.result.drawable
+                    if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+                        onImageSize?.invoke(drawable.intrinsicWidth, drawable.intrinsicHeight)
+                    }
+                },
+                onError = {
+                    loading = false
+                    failed = true
+                }
+            )
+            }
+            if (loading && !failed) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (failed) {
+                Column(
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(stringResource(R.string.reader_image_resolve_error), color = MaterialTheme.colorScheme.onBackground)
+                    TextButton(onClick = { retryKey++ }) {
+                        Text(stringResource(R.string.reader_retry_image))
+                    }
                 }
             }
-        )
+        }
     }
 }
 

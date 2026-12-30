@@ -4,6 +4,17 @@ Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.8.0-test.2] - 2026-12-30
+
+Build de teste. Corrige o leitor em branco.
+
+### Corrigido
+
+- O leitor esperava a URL da página e o Coil cancelava o pedido anterior. O retry tratava esse cancelamento como falha de conexão e a tela ficava vazia.
+- Pedidos cancelados não são mais repetidos.
+- Enquanto a imagem carrega aparece um indicador. Se falhar, aparece o erro e o botão Tentar novamente.
+- Os logs de imagem passam a registrar host, código HTTP e a classe da exceção, sem query, token ou cookie.
+
 ## [1.8.0-test.1] - 2026-12-30
 
 Build de teste. Não substitui a 1.7.2 se a assinatura for a de debug.
