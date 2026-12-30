@@ -110,6 +110,9 @@ fun EhReaderRoot(
     }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
+    androidx.compose.runtime.LaunchedEffect(destination?.route) {
+        destination?.route?.let(updateViewModel::logNavigation)
+    }
     val showBottomBar = destination?.let { dest ->
         dest.hasRoute<EhRoute.Search>() ||
             dest.hasRoute<EhRoute.SearchWithTag>() ||

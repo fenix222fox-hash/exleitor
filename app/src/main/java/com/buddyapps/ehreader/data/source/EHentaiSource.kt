@@ -38,7 +38,7 @@ class EHentaiSource @Inject constructor(
     private val siteThumbPageSizeCache = LruCache<String, Int>(24)
 
     // Cache em memória de URLs resolvidas do leitor (/s/...)
-    private val resolvedImageCache = LruCache<String, GalleryPage>(256)
+    private val resolvedImageCache = ResolvedImageCache(256)
 
     private fun currentSite(): SourceSite = settingsRepository.settings.value.sourceSite
 
@@ -98,6 +98,34 @@ class EHentaiSource @Inject constructor(
         }
         val response = requestCoordinator.getHtml(url = builder.build().toString(), referer = site.baseUrl)
         return parser.parseGalleryList(response.body, site)
+    }
+
+    override suspend fun favorites(folder: Int, cursor: String?): PagedGalleryResult {
+        val site = currentSite()
+        ensureAuthenticatedForFavorites()
+        val builder = "${site.baseUrl}/favorites.php".toHttpUrl().newBuilder()
+            .addQueryParameter("favcat", folder.coerceIn(0, 9).toString())
+            .addQueryParameter("inline_set", settingsRepository.settings.value.galleryListLayout.inlineSet)
+        if (!cursor.isNullOrBlank()) {
+            if (cursor.startsWith("page:")) builder.addQueryParameter("page", cursor.removePrefix("page:"))
+            else builder.addQueryParameter("next", cursor)
+        }
+        val response = requestCoordinator.getHtml(url = builder.build().toString(), referer = site.baseUrl)
+        return parser.parseGalleryList(response.body, site)
+    }
+
+    override suspend fun favoriteFolders(): List<com.buddyapps.ehreader.domain.model.FavoriteFolder> {
+        val site = currentSite()
+        ensureAuthenticatedForFavorites()
+        val response = requestCoordinator.getHtml(url = "${site.baseUrl}/favorites.php", referer = site.baseUrl)
+        return parser.parseFavoriteFolders(response.body)
+    }
+
+    private suspend fun ensureAuthenticatedForFavorites() {
+        when (val result = authRepository.ensureAuthenticated()) {
+            is LoginResult.Failure -> throw SourceException(result.error, result.message)
+            is LoginResult.Success -> Unit
+        }
     }
 
     override suspend fun gallery(gid: Long, token: String, site: SourceSite?): GalleryDetail {
@@ -160,6 +188,13 @@ class EHentaiSource @Inject constructor(
             totalPages = totalPages,
             hasMore = if (totalPages <= 0) chunkPages.isNotEmpty() else chunkIndex + 1 < totalChunks && chunkPages.isNotEmpty()
         )
+    }
+
+    override fun clearImageCaches() {
+        galleryPagesCache.evictAll()
+        galleryTotalsCache.evictAll()
+        siteThumbPageSizeCache.evictAll()
+        resolvedImageCache.clear()
     }
 
     override suspend fun resolvePageImage(

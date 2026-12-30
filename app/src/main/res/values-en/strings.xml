@@ -49,14 +49,43 @@
     <string name="settings_brightness">Reader brightness</string><string name="settings_saturation">Saturation: %1$.1f</string>
     <string name="settings_contrast">Contrast: %1$.1f</string><string name="settings_autoscroll">Auto scroll: %1$d s per page</string>
     <string name="settings_rotation_lock">Lock rotation while reading</string>
-    <string name="settings_storage_title">Storage</string><string name="settings_storage_size">Downloads use %.1f MB</string>
+    <string name="settings_storage_title">Storage</string><string name="settings_storage_size">Downloads use %1$s</string>
     <string name="settings_storage_low">Low device storage.</string><string name="settings_storage_clear_old">Remove old completed downloads (keep 5)</string>
     <string name="settings_storage_cleaned">Old downloads removed</string><string name="settings_cache_clear">Clear image cache</string><string name="settings_cache_cleared">Image cache cleared</string>
     <string name="settings_notifications_title">Notifications</string><string name="settings_notify_complete">Notify when a download completes</string>
     <string name="settings_notify_failure">Notify when a download fails</string><string name="settings_notify_updates">Notify about new galleries</string>
-    <string name="settings_diagnostics_title">Diagnostic logs (beta)</string>
-    <string name="settings_diagnostics_desc">Saves a file with events for search, popular, gallery, reading, downloads and errors. It excludes queries, titles, URLs, cookies and passwords. After saving, choose an app to share it; it is sent only if you confirm in that app.</string>
-    <string name="settings_diagnostics_export">Save and share logs</string>
+    <string name="settings_diagnostics_title">Diagnostic logs</string>
+    <string name="settings_diagnostics_desc">Saves app events, network failures, and crashes. Cookies, passwords, and authorization headers are removed before writing.</string>
+    <string name="settings_diagnostics_toggle">Save diagnostic logs</string>
+    <string name="settings_diagnostics_export">Export logs</string>
+    <string name="settings_diagnostics_clear">Clear logs</string>
+    <string name="settings_diagnostics_size">Current size: %1$s</string>
+    <string name="settings_diagnostics_cleared">Logs cleared</string>
+    <string name="settings_login_cookies">Sign in with cookies</string>
+    <string name="settings_login_cookies_desc">Paste ipb_member_id, ipb_pass_hash, and igneous if you have it. The session is checked against the site.</string>
+    <string name="login_cookie_member">ipb_member_id</string>
+    <string name="login_cookie_hash">ipb_pass_hash</string>
+    <string name="login_cookie_igneous">igneous (optional)</string>
+    <string name="login_cookie_blank">Enter ipb_member_id and ipb_pass_hash</string>
+    <string name="login_cookie_confirm">Sign in</string>
+    <string name="detail_comments">Comments</string>
+    <string name="detail_comments_empty">This gallery has no comments.</string>
+    <string name="detail_comments_all">See all comments (%1$d)</string>
+    <string name="detail_comments_hide">Show fewer comments</string>
+    <string name="detail_comment_score">Score %1$s</string>
+    <string name="detail_load_previews">Load page previews</string>
+    <string name="library_favorites_local">Local</string>
+    <string name="library_favorites_account">E-Hentai account</string>
+    <string name="library_favorites_sync">Refresh account favorites</string>
+    <string name="library_favorites_signed_out">Sign in to see E-Hentai account favorites.</string>
+    <string name="library_favorites_folder">Folder %1$d</string>
+    <string name="reader_save_page">Save page</string>
+    <string name="reader_save_page_done">Page saved to Pictures</string>
+    <string name="reader_save_page_failed">Could not save the page</string>
+    <string name="reader_jump_title">Go to page</string>
+    <string name="reader_jump_hint">Page number</string>
+    <string name="reader_jump_confirm">Go</string>
+    <string name="reader_jump_invalid">Enter a page between 1 and %1$d</string>
     <string name="settings_diagnostics_share">Share diagnostic logs</string>
     <string name="settings_diagnostics_saved">Logs saved</string>
     <string name="settings_diagnostics_failed">Could not save logs</string>
@@ -166,7 +195,7 @@
     <string name="time_yesterday">yesterday</string>
     <string name="time_days_ago">%1$d days ago</string>
     <string name="settings_brightness_value">Brightness: %1$d%%</string>
-    <string name="settings_storage_available">Available space: %1$.0f MB</string>
+    <string name="settings_storage_available">Available space: %1$s</string>
     <string name="search_clear_all">Clear all</string>
     <string name="search_advanced_filters_active">Advanced filters</string>
     <string name="search_date_no_results">No galleries found in this date range. Adjust the dates or clear the filter.</string>

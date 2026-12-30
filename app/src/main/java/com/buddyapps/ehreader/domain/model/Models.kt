@@ -115,6 +115,19 @@ data class GallerySummary(
     val fileSize: String = ""
 )
 
+data class GalleryComment(
+    val author: String,
+    val postedAt: String,
+    val score: String,
+    val body: String
+)
+
+data class FavoriteFolder(
+    val index: Int,
+    val name: String,
+    val count: Int
+)
+
 data class GalleryTag(
     val namespace: String,
     val name: String
@@ -139,6 +152,7 @@ data class GalleryDetail(
     val ratingCount: Int,
     val favoriteCount: Int,
     val tags: List<GalleryTag>,
+    val comments: List<GalleryComment> = emptyList(),
     val sourceSite: SourceSite = SourceSite.E_HENTAI
 ) {
     fun toSummary(): GallerySummary = GallerySummary(

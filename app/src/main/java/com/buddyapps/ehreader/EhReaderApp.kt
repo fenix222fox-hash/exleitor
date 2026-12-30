@@ -50,6 +50,15 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            diagnosticLogger.crash(thread, error)
+            previous?.uncaughtException(thread, error)
+        }
+        diagnosticLogger.event(
+            "app",
+            "start version=${BuildConfig.VERSION_NAME} code=${BuildConfig.VERSION_CODE} sdk=${android.os.Build.VERSION.SDK_INT} device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+        )
         diagnosticLogger.record(DiagnosticOperation.APP_START, DiagnosticOutcome.SUCCESS)
         // Reescreve a existência dos downloads já salvos após a mudança de diretório.
         appScope.launch { runCatching { libraryRepository.migrateLegacyDownloadFiles() } }
@@ -74,9 +83,38 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
                     .maxSizeBytes(diskCacheMb.toLong() * 1024L * 1024L)
                     .build()
             }
-            .okHttpClient(imageHttpClient.newBuilder().addInterceptor(ImageRetryInterceptor(
-                onRetry = { diagnosticLogger.record(DiagnosticOperation.BETA_IMAGE_RETRY, DiagnosticOutcome.RETRY, if (it == 0) DiagnosticDetail.CONNECTION else DiagnosticDetail.TRANSIENT_HTTP) },
-                onFailure = { code -> diagnosticLogger.record(DiagnosticOperation.IMAGE_RESOLVE, when (code) { 401 -> DiagnosticOutcome.AUTH_REQUIRED; 403 -> DiagnosticOutcome.BLOCKED; 429 -> DiagnosticOutcome.RATE_LIMITED; 0 -> DiagnosticOutcome.OFFLINE; else -> DiagnosticOutcome.ERROR }, if (code == 0) DiagnosticDetail.CONNECTION else DiagnosticDetail.HTTP_OTHER) }
+            .eventListener(object : coil.EventListener {
+                override fun onError(request: coil.request.ImageRequest, result: coil.request.ErrorResult) {
+                    val throwable = result.throwable
+                    val host = (request.data as? String)?.let { runCatching { java.net.URI(it).host }.getOrNull() } ?: "local"
+                    val status = (throwable as? coil.network.HttpException)?.response?.code
+                    diagnosticLogger.event(
+                        "image",
+                        "coil-error host=$host status=${status ?: "none"} exception=${throwable.javaClass.simpleName} message=${throwable.message.orEmpty().take(120)}"
+                    )
+                }
+            })
+            .okHttpClient(imageHttpClient.newBuilder()
+                .addInterceptor { chain ->
+                    val response = chain.proceed(chain.request())
+                    val type = response.header("Content-Type").orEmpty().substringBefore(';').trim()
+                    if (response.isSuccessful && type.isNotBlank() && !type.startsWith("image/") && type != "application/octet-stream") {
+                        diagnosticLogger.event("image", "non-image host=${chain.request().url.host} status=${response.code} type=$type")
+                        response.close()
+                        throw java.io.IOException("Non-image response")
+                    }
+                    response
+                }
+                .addInterceptor(ImageRetryInterceptor(
+                onRetry = { failure ->
+                    diagnosticLogger.record(DiagnosticOperation.BETA_IMAGE_RETRY, DiagnosticOutcome.RETRY, if (failure.httpCode == null) DiagnosticDetail.CONNECTION else DiagnosticDetail.TRANSIENT_HTTP)
+                    diagnosticLogger.event("image", failure.logLine("retry"))
+                },
+                onFailure = { failure ->
+                    val code = failure.httpCode ?: 0
+                    diagnosticLogger.record(DiagnosticOperation.IMAGE_RESOLVE, when (code) { 401 -> DiagnosticOutcome.AUTH_REQUIRED; 403 -> DiagnosticOutcome.BLOCKED; 429 -> DiagnosticOutcome.RATE_LIMITED; 0 -> DiagnosticOutcome.OFFLINE; else -> DiagnosticOutcome.ERROR }, if (code == 0) DiagnosticDetail.CONNECTION else DiagnosticDetail.HTTP_OTHER)
+                    diagnosticLogger.event("image", failure.logLine("failed"))
+                }
             )).build())
             .build()
     }

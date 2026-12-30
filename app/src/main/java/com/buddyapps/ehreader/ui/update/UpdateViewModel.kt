@@ -17,7 +17,8 @@ import javax.inject.Inject
 class UpdateViewModel @Inject constructor(
     private val checker: AppUpdateChecker,
     private val installer: ApkInstaller,
-    private val settings: SettingsRepository
+    private val settings: SettingsRepository,
+    private val diagnostics: com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger
 ) : ViewModel() {
     private val _available = MutableStateFlow<AppUpdate?>(null)
     val available: StateFlow<AppUpdate?> = _available.asStateFlow()
@@ -31,6 +32,7 @@ class UpdateViewModel @Inject constructor(
             val now = System.currentTimeMillis()
             if (!manual && now - settings.lastUpdateCheckAt() < 12L * 60L * 60L * 1000L) return@launch
             settings.markUpdateCheck(now)
+            diagnostics.event("updater", if (manual) "manual check" else "startup check")
             runCatching { checker.latest(settings.settings.value.includePrereleaseUpdates) }
                 .onSuccess { update ->
                     if (update != null) _available.value = update
@@ -39,6 +41,8 @@ class UpdateViewModel @Inject constructor(
                 .onFailure { if (manual) _message.value = com.buddyapps.ehreader.R.string.update_check_failed }
         }
     }
+
+    fun logNavigation(route: String) { diagnostics.event("nav", route) }
 
     fun dismiss() { _available.value = null }
 

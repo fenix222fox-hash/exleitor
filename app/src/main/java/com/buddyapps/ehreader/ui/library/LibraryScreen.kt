@@ -270,9 +270,34 @@ fun LibraryScreen(
 
             when (selectedTab) {
                 0 -> {
-                    val favRows = ui.favorites.map { it.gallery }
+                    var accountMode by rememberSaveable { mutableStateOf(false) }
+                    var folder by rememberSaveable { mutableIntStateOf(0) }
+                    val loggedIn by viewModel.loggedIn.collectAsStateWithLifecycle()
+                    val accountFavorites by viewModel.accountFavorites.collectAsStateWithLifecycle()
+                    val folders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
+                    val accountLoading by viewModel.accountLoading.collectAsStateWithLifecycle()
+                    androidx.compose.runtime.LaunchedEffect(accountMode, folder, loggedIn) {
+                        if (accountMode && loggedIn) viewModel.loadAccountFavorites(folder)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !accountMode, onClick = { accountMode = false }, label = { Text(stringResource(R.string.library_favorites_local)) })
+                        FilterChip(selected = accountMode, onClick = { accountMode = true }, label = { Text(stringResource(R.string.library_favorites_account)) })
+                        if (accountMode && loggedIn) {
+                            TextButton(onClick = { viewModel.loadAccountFavorites(folder) }) { Text(stringResource(R.string.library_favorites_sync)) }
+                        }
+                    }
+                    if (accountMode && loggedIn && folders.isNotEmpty()) {
+                        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(folders, key = { it.index }) { item ->
+                                FilterChip(selected = folder == item.index, onClick = { folder = item.index }, label = { Text(item.name.ifBlank { stringResource(R.string.library_favorites_folder, item.index) }) })
+                            }
+                        }
+                    }
+                    val favRows = if (accountMode) accountFavorites else ui.favorites.map { it.gallery }
                     val filteredFavs = if (unreadOnly) favRows.filter { f -> ui.favorites.any { fe -> fe.gallery.gid == f.gid && fe.lastReadPage <= 1 } } else favRows
-                    GalleryCollection(
+                    if (accountMode && !loggedIn) EmptyState(stringResource(R.string.library_favorites_signed_out))
+                    else if (accountMode && accountLoading && accountFavorites.isEmpty()) Text(stringResource(R.string.library_favorites_sync), modifier = Modifier.padding(16.dp))
+                    else GalleryCollection(
                         rows = sortRows(filteredFavs), emptyMessage = R.string.library_empty_favorites,
                         selected = selected, gridMode = gridMode, columns = columns, onToggle = { id -> selected = selected.toggle(id) },
                         onOpen = { onOpenGallery(it.gid, it.token, it.sourceSite) }, onSearch = onSearch, onPopular = onPopular,

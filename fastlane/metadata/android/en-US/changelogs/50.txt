@@ -1,0 +1,1 @@
+Dates use the device time zone. Gallery details show comments, account favorites, and cookie login. The reader can save a page and jump to a page number, and it shows loading plus Retry if an image fails. Logging out clears the session and returns the catalog to E-Hentai. Diagnostic logs stay in Settings and are off by default.

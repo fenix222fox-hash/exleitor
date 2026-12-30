@@ -1,0 +1,1 @@
+Datas no fuso do aparelho, comentários, favoritos da conta, login com cookies e leitor com salvar página e ir para um número. O leitor mostra carregamento e erro com Tentar novamente. Sair da conta limpa a sessão e volta o catálogo ao E-Hentai. Logs de diagnóstico ficam em Ajustes e vêm desligados.

@@ -39,8 +39,8 @@ Os APKs ficam em [Releases](https://github.com/fenix222fox-hash/exleitor/release
 
 - Builds estáveis aparecem como release normal
 - Builds de teste aparecem como **pre-release**
-- O arquivo segue o nome `ExLeitor-<tag>.apk`, por exemplo `ExLeitor-v1.7.0.apk`
-- A versão estável 1.7.0 usa uma chave de assinatura nova. Quem tem a 1.6.3 ou um build de teste precisa desinstalar uma vez antes de instalar. Exporte o backup em Ajustes, Downloads e dados, para manter favoritos.
+- O arquivo segue o nome `ExLeitor-<tag>.apk`, por exemplo `ExLeitor-v1.8.0.apk`
+- A 1.8.0 instala por cima da 1.7.0, 1.7.1 e 1.7.2. Quem tem a 1.6.3 ou um build `1.8.0-test.*` precisa desinstalar uma vez antes de instalar. Exporte o backup em Ajustes, Downloads e dados, para manter favoritos.
 
 No Android, permita a instalação de apps dessa fonte se o sistema pedir. O pacote usa o `applicationId` `com.buddyapps.ehreader`.
 
@@ -111,6 +111,7 @@ fastlane/      metadados Fastlane para lojas que leem essa estrutura
 
 - [Changelog](CHANGELOG.md)
 - [Como contribuir](CONTRIBUTING.md)
+- [Notas da versão 1.8.0](docs/releases/release-notes-v1.8.0.md)
 - [Notas da versão 1.7.0](docs/releases/release-notes-v1.7.0.md)
 - [Seletores usados no parsing](docs/selectors.md)
 - [Pedido de inclusão no IzzyOnDroid](docs/distribution/izzyondroid-request.md)

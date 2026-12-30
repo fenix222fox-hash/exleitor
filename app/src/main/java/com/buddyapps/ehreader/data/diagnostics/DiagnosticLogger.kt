@@ -1,63 +1,118 @@
 package com.buddyapps.ehreader.data.diagnostics
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import com.buddyapps.ehreader.BuildConfig
+import com.buddyapps.ehreader.data.settings.SettingsRepository
+import com.buddyapps.ehreader.domain.model.GalleryListLayout
 import com.buddyapps.ehreader.domain.model.SourceError
 import com.buddyapps.ehreader.domain.model.SourceSite
-import com.buddyapps.ehreader.domain.model.GalleryListLayout
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Beta diagnostics only. Values are enums so user content, URLs, cookies and credentials cannot enter the log. */
 @Singleton
 class DiagnosticLogger @Inject constructor(
-    @ApplicationContext context: Context
+    @ApplicationContext private val context: Context,
+    private val settingsRepository: SettingsRepository
 ) {
     private val lock = Any()
-    private val logFile = File(context.filesDir, "diagnostics/app-events.log")
+    private val logDir = File(context.filesDir, "logs")
+    private val logFile = File(logDir, "app-events.log")
 
-    fun record(operation: DiagnosticOperation, outcome: DiagnosticOutcome, detail: DiagnosticDetail = DiagnosticDetail.NONE, sourceSite: SourceSite? = null, layout: GalleryListLayout? = null, coverCount: Int? = null) {
-        if (!BuildConfig.BETA_DIAGNOSTICS) return
-        synchronized(lock) {
-            runCatching {
-                logFile.parentFile?.mkdirs()
-                if (logFile.length() > MAX_LOG_BYTES) {
-                    val previous = File(logFile.parentFile, "app-events.previous.log")
-                    previous.delete()
-                    logFile.renameTo(previous)
-                }
-                val timestamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {
-                    timeZone = java.util.TimeZone.getTimeZone("UTC")
-                }.format(Date())
-                if (!logFile.exists() || logFile.length() == 0L) {
-                    logFile.appendText("# ExLeitor beta diagnostics; version=${BuildConfig.VERSION_NAME}; sdk=${android.os.Build.VERSION.SDK_INT}; personal content excluded\n")
-                }
-                val source = sourceSite?.name?.lowercase(Locale.ROOT) ?: "na"
-                val selectedLayout = layout?.name?.lowercase(Locale.ROOT) ?: "na"
-                val covers = coverCount?.coerceIn(0, 200)?.toString() ?: "na"
-                logFile.appendText("$timestamp operation=${operation.code} outcome=${outcome.code} detail=${detail.code} source=$source layout=$selectedLayout covers=$covers\n")
-            }.onFailure { Log.w("DiagnosticLogger", "Could not append diagnostic event", it) }
+    fun isEnabled(): Boolean = settingsRepository.diagnosticLogsEnabled()
+
+    fun record(
+        operation: DiagnosticOperation,
+        outcome: DiagnosticOutcome,
+        detail: DiagnosticDetail = DiagnosticDetail.NONE,
+        sourceSite: SourceSite? = null,
+        layout: GalleryListLayout? = null,
+        coverCount: Int? = null
+    ) {
+        val source = sourceSite?.name?.lowercase(Locale.ROOT) ?: "na"
+        val selectedLayout = layout?.name?.lowercase(Locale.ROOT) ?: "na"
+        val covers = coverCount?.coerceIn(0, 200)?.toString() ?: "na"
+        append("operation=${operation.code} outcome=${outcome.code} detail=${detail.code} source=$source layout=$selectedLayout covers=$covers")
+    }
+
+    fun event(tag: String, message: String) {
+        append("$tag ${LogRedactor.redact(message)}")
+    }
+
+    fun crash(thread: Thread, error: Throwable) {
+        if (!isEnabled()) return
+        val writer = StringWriter()
+        error.printStackTrace(PrintWriter(writer))
+        appendSync("crash thread=${thread.name}\n${LogRedactor.redact(writer.toString())}")
+        runCatching {
+            logDir.mkdirs()
+            File(logDir, "crash.log").writeText(LogRedactor.redact(writer.toString()))
         }
+    }
+
+    fun logSizeBytes(): Long = synchronized(lock) {
+        logDir.listFiles()?.sumOf { it.length() } ?: 0L
+    }
+
+    fun clear() = synchronized(lock) {
+        logDir.listFiles()?.forEach { it.delete() }
     }
 
     fun exportText(): String = synchronized(lock) {
         buildString {
-            append("ExLeitor beta diagnostics\n")
-            append("version=${BuildConfig.VERSION_NAME}; sdk=${android.os.Build.VERSION.SDK_INT}\n")
-            append("These logs contain only operation names and generic result categories.\n\n")
-            val previous = File(logFile.parentFile, "app-events.previous.log")
-            if (previous.exists()) append(previous.readText()).append('\n')
-            if (logFile.exists()) append(logFile.readText())
+            appendLine("ExLeitor diagnostic logs")
+            appendLine("version=${BuildConfig.VERSION_NAME} versionCode=${BuildConfig.VERSION_CODE}")
+            appendLine("android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT}")
+            appendLine("device=${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Cookies, authorization headers, and passwords are redacted.")
+            appendLine()
+            logDir.listFiles()?.sortedBy { it.name }?.forEach { file ->
+                appendLine("## ${file.name}")
+                appendLine(LogRedactor.redact(file.readText()))
+            }
         }
     }
 
-    companion object { private const val MAX_LOG_BYTES = 512 * 1024L }
+    private fun append(line: String) {
+        if (!isEnabled()) return
+        appendSync(line)
+    }
+
+    private fun appendSync(line: String) {
+        synchronized(lock) {
+            runCatching {
+                logDir.mkdirs()
+                rotateIfNeeded()
+                val timestamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }.format(Date())
+                logFile.appendText("$timestamp ${LogRedactor.redact(line)}\n")
+            }.onFailure { Log.w("DiagnosticLogger", "Could not append diagnostic event", it) }
+        }
+    }
+
+    private fun rotateIfNeeded() {
+        val files = logDir.listFiles()?.filter { it.name.startsWith("app-events") }.orEmpty()
+        val total = files.sumOf { it.length() }
+        if (logFile.length() < MAX_FILE_BYTES && total < MAX_TOTAL_BYTES) return
+        File(logDir, "app-events.3.log").delete()
+        File(logDir, "app-events.2.log").renameTo(File(logDir, "app-events.3.log"))
+        File(logDir, "app-events.1.log").renameTo(File(logDir, "app-events.2.log"))
+        if (logFile.exists()) logFile.renameTo(File(logDir, "app-events.1.log"))
+    }
+
+    companion object {
+        private const val MAX_FILE_BYTES = 512 * 1024L
+        private const val MAX_TOTAL_BYTES = 2 * 1024 * 1024L
+    }
 }
 
 enum class DiagnosticOperation(val code: String) {

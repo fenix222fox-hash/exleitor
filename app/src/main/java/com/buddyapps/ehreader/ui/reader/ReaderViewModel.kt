@@ -55,7 +55,9 @@ class ReaderViewModel @Inject constructor(
     private val source: HentaiSource,
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
+    private val authRepository: com.buddyapps.ehreader.data.network.AuthRepository,
     private val diagnostics: DiagnosticLogger,
+    @com.buddyapps.ehreader.di.ImageHttpClient private val imageClient: okhttp3.OkHttpClient,
     @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -118,7 +120,10 @@ class ReaderViewModel @Inject constructor(
         this.galleryTitle = title
         this.startPage = startPage
         this.knownPageCount = pageCount
-        this.currentSite = sourceSite
+        this.currentSite = com.buddyapps.ehreader.data.network.ImageRefererPolicy.siteForLoggedOutRoute(
+            sourceSite,
+            authRepository.loginStatus.value.isLoggedIn
+        )
         this.offlineOnly = offlineOnly
         bound = gid > 0L && token.isNotBlank()
         bindGeneration++
@@ -402,6 +407,17 @@ class ReaderViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(
                 state = UiState.Error(current.error, seconds)
             )
+        }
+    }
+
+    fun saveCurrentPage(onDone: (Boolean) -> Unit) {
+        val page = _uiState.value.pages.firstOrNull { it.pageNumber == _uiState.value.currentPage }
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { PageImageSaver.save(context, imageClient, page) }.getOrDefault(false)
+            }
+            diagnostics.event("reader", if (ok) "page saved" else "page save failed")
+            onDone(ok)
         }
     }
 

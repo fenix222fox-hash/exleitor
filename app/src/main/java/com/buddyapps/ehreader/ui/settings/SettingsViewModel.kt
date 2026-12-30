@@ -45,6 +45,7 @@ class SettingsViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val libraryDao: LibraryDao,
     private val diagnostics: DiagnosticLogger,
+    private val hentaiSource: com.buddyapps.ehreader.domain.source.HentaiSource,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -136,7 +137,10 @@ class SettingsViewModel @Inject constructor(
 
     fun logout() {
         authRepository.logout()
+        hentaiSource.clearImageCaches()
+        clearImageCache()
         diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.SUCCESS)
+        diagnostics.event("session", "logout source=e_hentai caches_cleared")
         _loginError.value = null
         _message.value = R.string.settings_logout_done
     }
@@ -150,7 +154,12 @@ class SettingsViewModel @Inject constructor(
         diagnostics.record(DiagnosticOperation.SETTINGS_CHANGE, DiagnosticOutcome.SUCCESS)
     }
 
-    fun setSourceSite(site: SourceSite) = updateSetting { settingsRepository.updateSourceSite(site) }
+    fun setSourceSite(site: SourceSite) = updateSetting {
+        settingsRepository.updateSourceSite(site)
+        hentaiSource.clearImageCaches()
+        clearImageCache()
+        diagnostics.event("session", "source=${site.name.lowercase()}")
+    }
     fun setGalleryListLayout(layout: GalleryListLayout) = updateSetting { settingsRepository.updateGalleryListLayout(layout) }
     fun setThemeFlavor(flavor: ThemeFlavor) = updateSetting { settingsRepository.updateThemeFlavor(flavor) }
     fun setThemeMode(mode: ThemeMode) = updateSetting { settingsRepository.updateThemeMode(mode) }
@@ -173,6 +182,41 @@ class SettingsViewModel @Inject constructor(
     fun setVolumeKeysTurnPages(value: Boolean) = updateSetting { settingsRepository.updateVolumeKeysTurnPages(value) }
     fun setShowReaderPageIndicator(value: Boolean) = updateSetting { settingsRepository.updateShowReaderPageIndicator(value) }
     fun setIncludePrereleaseUpdates(value: Boolean) = updateSetting { settingsRepository.updateIncludePrereleaseUpdates(value) }
+    fun setDiagnosticLogsEnabled(value: Boolean) = updateSetting { settingsRepository.updateDiagnosticLogsEnabled(value) }
+
+    private val _logSizeBytes = MutableStateFlow(diagnostics.logSizeBytes())
+    val logSizeBytes: StateFlow<Long> = _logSizeBytes.asStateFlow()
+
+    fun refreshLogSize() { _logSizeBytes.value = diagnostics.logSizeBytes() }
+
+    fun clearDiagnostics() {
+        diagnostics.clear()
+        refreshLogSize()
+        _message.value = R.string.settings_diagnostics_cleared
+    }
+
+    fun loginWithCookies(memberId: String, passHash: String, igneous: String) {
+        if (_isLoggingIn.value) return
+        _isLoggingIn.value = true
+        _loginError.value = null
+        viewModelScope.launch {
+            try {
+                when (val result = authRepository.loginWithCookies(memberId, passHash, igneous)) {
+                    is LoginResult.Success -> {
+                        diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.SUCCESS)
+                        _sessionExpiration.value = authRepository.authExpirationTime()
+                        _message.value = R.string.settings_login_success
+                    }
+                    is LoginResult.Failure -> {
+                        diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.AUTH_REQUIRED)
+                        _loginError.value = result.message
+                    }
+                }
+            } finally {
+                _isLoggingIn.value = false
+            }
+        }
+    }
 
     fun refreshStorage() {
         viewModelScope.launch(Dispatchers.IO) {

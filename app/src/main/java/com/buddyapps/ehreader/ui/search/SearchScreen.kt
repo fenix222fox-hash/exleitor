@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.buddyapps.ehreader.R
 import com.buddyapps.ehreader.domain.model.EhCategory
 import com.buddyapps.ehreader.domain.model.SourceSite
@@ -87,6 +88,12 @@ fun SearchScreen(
 
     LaunchedEffect(initialQuery) {
         viewModel.start(initialQuery)
+    }
+    val searchLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(searchLifecycle) {
+        searchLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            viewModel.onVisible()
+        }
     }
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val translatedOnly by viewModel.translatedOnly.collectAsStateWithLifecycle()
@@ -148,7 +155,25 @@ fun SearchScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
+        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+        var headerVisible by rememberSaveable { mutableStateOf(true) }
+        androidx.compose.runtime.LaunchedEffect(gridState) {
+            var previousIndex = 0
+            var previousOffset = 0
+            androidx.compose.runtime.snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+                .collect { (index, offset) ->
+                    val scrollingDown = index > previousIndex || (index == previousIndex && offset > previousOffset + 8)
+                    val scrollingUp = index < previousIndex || (index == previousIndex && offset + 8 < previousOffset)
+                    if (index == 0 && offset < 12) headerVisible = true
+                    else if (scrollingDown) headerVisible = false
+                    else if (scrollingUp) headerVisible = true
+                    previousIndex = index
+                    previousOffset = offset
+                }
+        }
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            androidx.compose.animation.AnimatedVisibility(visible = headerVisible || searchFocused) {
+                Column {
             TextField(
                 value = query,
                 onValueChange = viewModel::onQueryChange,
@@ -331,12 +356,12 @@ fun SearchScreen(
                 val clearFilterCd = stringResource(R.string.cd_clear_filter)
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (query.isNotBlank()) item { FilterChip(true, onClick = { viewModel.clearQuery() }, label = { Text(query) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
-                    if (translatedOnly) item { FilterChip(true, onClick = { viewModel.setTranslatedOnly(false) }, label = { Text(stringResource(R.string.filter_translated)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
-                    if (language != null) item { FilterChip(true, onClick = { viewModel.setLanguage(null) }, label = { Text(language.orEmpty().displayLanguageLabel()) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
                     if (publishedFrom.isNotBlank() || publishedTo.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setPublishedPeriod("", ""); viewModel.applyAdvancedFilters() }, label = { Text("${publishedFrom.ifBlank { "…" }} – ${publishedTo.ifBlank { "…" }}") }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
                     if (minPages.isNotBlank() || maxPages.isNotBlank() || excludedTags.isNotBlank()) item { FilterChip(true, onClick = { viewModel.setAdvancedFilters("", "", ""); viewModel.applyAdvancedFilters() }, label = { Text(stringResource(R.string.search_advanced_filters_active)) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) }
-                    categories.forEach { category -> item { FilterChip(true, onClick = { viewModel.toggleCategory(category) }, label = { Text(category.displayLabel()) }, trailingIcon = { Icon(Icons.Filled.Close, contentDescription = clearFilterCd) }) } }
                     item { TextButton(onClick = viewModel::clearAllFilters) { Text(stringResource(R.string.search_clear_all)) } }
+                }
+            }
+
                 }
             }
 
@@ -352,6 +377,7 @@ fun SearchScreen(
                     if (galleries.isEmpty() && (publishedFrom.isNotBlank() || publishedTo.isNotBlank())) {
                         EmptyState(stringResource(R.string.search_date_no_results))
                     } else LazyVerticalGrid(
+                        state = gridState,
                         columns = GridCells.Adaptive(minSize = 140.dp),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(12.dp),

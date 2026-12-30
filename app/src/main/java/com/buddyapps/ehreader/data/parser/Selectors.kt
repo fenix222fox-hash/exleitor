@@ -6,6 +6,11 @@ package com.buddyapps.ehreader.data.parser
  */
 object Selectors {
     // Listagem de galerias (tabela padrão/compacta/estendida e grade de miniaturas)
+    const val COMMENT_BLOCK = "#cdiv .c1"
+    const val COMMENT_META = ".c3"
+    const val COMMENT_SCORE = ".c4, [id^=comment_score_]"
+    const val COMMENT_BODY = ".c6"
+    const val FAVORITE_FOLDER = "div.fp"
     const val LIST_CONTAINER = "table.itg, div.itg"
     const val LIST_TABLE_ROWS = "table.itg tr"
     const val LIST_GRID_CARDS = "div.itg > div.gl1t"

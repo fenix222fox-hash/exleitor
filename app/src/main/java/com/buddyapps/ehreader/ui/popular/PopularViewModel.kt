@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -28,7 +29,28 @@ import java.io.IOException
 import javax.inject.Inject
 
 @HiltViewModel
-class PopularViewModel @Inject constructor(private val source: HentaiSource, private val settings: SettingsRepository, private val diagnostics: DiagnosticLogger) : ViewModel() {
+class PopularViewModel @Inject constructor(
+    private val source: HentaiSource,
+    private val settings: SettingsRepository,
+    private val diagnostics: DiagnosticLogger,
+    private val library: com.buddyapps.ehreader.data.repository.LibraryRepository
+) : ViewModel() {
+    val favoriteIds: kotlinx.coroutines.flow.StateFlow<Set<Long>> = library.observeFavoriteIds()
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun toggleFavorite(summary: GallerySummary) {
+        viewModelScope.launch {
+            try {
+                library.toggleFavorite(summary)
+                diagnostics.record(DiagnosticOperation.FAVORITE, DiagnosticOutcome.SUCCESS)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                diagnostics.record(DiagnosticOperation.FAVORITE, DiagnosticOutcome.ERROR)
+            }
+        }
+    }
+
     private val _state = MutableStateFlow<UiState<List<GallerySummary>>>(UiState.Loading)
     val state: StateFlow<UiState<List<GallerySummary>>> = _state.asStateFlow()
     private val _isRefreshing = MutableStateFlow(false)
@@ -45,15 +67,15 @@ class PopularViewModel @Inject constructor(private val source: HentaiSource, pri
     private var loadGeneration: Long = 0L
     private val rateLimit = RateLimitController(scope = viewModelScope, onCountdown = ::setCountdown, onRetry = { load(true) })
 
+    private var loadedCatalog: Pair<com.buddyapps.ehreader.domain.model.SourceSite, com.buddyapps.ehreader.domain.model.GalleryListLayout>? = null
+
     init {
         load(true)
-        viewModelScope.launch {
-            settings.settings
-                .map { it.sourceSite to it.galleryListLayout }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect { load(true) }
-        }
+    }
+
+    fun onVisible() {
+        val catalog = settings.settings.value.sourceSite to settings.settings.value.galleryListLayout
+        if (loadedCatalog != null && loadedCatalog != catalog) load(true)
     }
     fun retry() = load(true)
     fun loadMore() {
@@ -67,6 +89,7 @@ class PopularViewModel @Inject constructor(private val source: HentaiSource, pri
     }
 
     private fun load(refresh: Boolean) {
+        loadedCatalog = settings.settings.value.sourceSite to settings.settings.value.galleryListLayout
         loadJob?.cancel()
         rateLimit.cancel()
         val generation = ++loadGeneration

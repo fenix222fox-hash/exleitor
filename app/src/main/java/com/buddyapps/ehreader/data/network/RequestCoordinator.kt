@@ -30,7 +30,8 @@ data class HttpResponseData(
 
 @Singleton
 class RequestCoordinator @Inject constructor(
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val diagnostics: com.buddyapps.ehreader.data.diagnostics.DiagnosticLogger? = null
 ) {
     private val concurrencySemaphore = Semaphore(MAX_CONCURRENT_REQUESTS)
 
@@ -168,8 +169,10 @@ class RequestCoordinator @Inject constructor(
                     )
                 }
             } catch (e: SourceException) {
+                diagnostics?.event("network", "request failed host=${request.url.host} path=${request.url.encodedPath} error=${e.error::class.simpleName}")
                 throw e
             } catch (e: SocketTimeoutException) {
+                diagnostics?.event("network", "timeout host=${request.url.host} path=${request.url.encodedPath}")
                 throw SourceException(SourceError.Timeout, "Tempo limite excedido", e)
             } catch (e: UnknownHostException) {
                 throw SourceException(SourceError.Offline, "Sem conexão com a internet", e)

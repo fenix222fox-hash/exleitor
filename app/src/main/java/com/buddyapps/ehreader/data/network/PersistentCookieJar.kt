@@ -214,7 +214,7 @@ class PersistentCookieJar @Inject constructor(
     fun clearAuthCookies() {
         synchronized(lock) {
             ensureLoaded()
-            val authNames = setOf("ipb_member_id", "ipb_pass_hash", "igneous", "ipb_session_id", "sk")
+            val authNames = AUTH_COOKIE_NAMES
             val keysToRemove = cookiesByKey.entries
                 .filter { it.value.name in authNames }
                 .map { it.key }
@@ -288,5 +288,6 @@ class PersistentCookieJar @Inject constructor(
         private const val KEY_COOKIES_JSON = "persisted_cookies_json"
         private const val KEY_COOKIES_BACKUP = "persisted_cookies_backup"
         private const val TAG = "PersistentCookieJar"
+        val AUTH_COOKIE_NAMES = setOf("ipb_member_id", "ipb_pass_hash", "igneous", "ipb_session_id", "sk")
     }
 }

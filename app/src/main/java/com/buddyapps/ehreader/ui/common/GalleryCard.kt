@@ -58,7 +58,9 @@ fun GalleryCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
-    animatedVisibilityScope: AnimatedVisibilityScope? = null
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    onToggleFavorite: (() -> Unit)? = null,
+    isFavorite: Boolean = false
 ) {
     val canShare = sharedTransitionScope != null && animatedVisibilityScope != null
 
@@ -122,17 +124,7 @@ fun GalleryCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = titleModifier
                 )
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ) {
-                    Text(
-                        text = summary.category.displayLabel(),
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+                CategoryBadge(summary.category)
                 if (summary.language.isNotBlank()) Text(
                     text = summary.language.displayLanguageLabel(),
                     style = MaterialTheme.typography.bodySmall,
@@ -167,6 +159,23 @@ fun GalleryCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        relativePostedAt(summary.postedAt),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (onToggleFavorite != null) {
+                        IconButton(onClick = onToggleFavorite, modifier = Modifier.size(40.dp)) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                contentDescription = if (isFavorite) stringResource(R.string.cd_unfavorite) else stringResource(R.string.cd_favorite),
+                                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -223,9 +232,7 @@ fun GalleryTile(
                 overflow = TextOverflow.Ellipsis
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
-                    Text(summary.category.displayLabel(), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
-                }
+                CategoryBadge(summary.category)
                 Text(
                     text = stringResource(R.string.page_count_short, summary.pageCount),
                     style = MaterialTheme.typography.bodySmall,

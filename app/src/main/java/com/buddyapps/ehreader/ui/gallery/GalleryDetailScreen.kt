@@ -105,6 +105,7 @@ fun GalleryDetailScreen(
     val previewError by viewModel.previewError.collectAsStateWithLifecycle()
     val previewHasMore by viewModel.previewHasMore.collectAsStateWithLifecycle()
     val showPreviews by viewModel.showPagePreviews.collectAsStateWithLifecycle()
+    val previewSession by viewModel.previewSession.collectAsStateWithLifecycle()
     LaunchedEffect(downloaded?.status) {
         if (downloaded?.status == DownloadStatus.COMPLETED) viewModel.refreshDownloadBytes()
     }
@@ -221,7 +222,8 @@ fun GalleryDetailScreen(
                     },
                     onSearchByTag = onSearchByTag,
                     previews = previews,
-                    showPreviews = showPreviews,
+                    showPreviews = showPreviews || previewSession,
+                    onLoadPreviews = viewModel::loadPreviewsForThisGallery,
                     previewLoading = previewLoading,
                     previewError = previewError,
                     previewHasMore = previewHasMore,
@@ -243,6 +245,7 @@ private fun DetailContent(
     onSearchByTag: (String) -> Unit,
     previews: List<GalleryPage>,
     showPreviews: Boolean,
+    onLoadPreviews: () -> Unit,
     previewLoading: Boolean,
     previewError: Boolean,
     previewHasMore: Boolean,
@@ -287,7 +290,7 @@ private fun DetailContent(
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             Text(detail.title, style = MaterialTheme.typography.titleMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                            InfoChip(detail.category.displayLabel())
+                            com.buddyapps.ehreader.ui.common.CategoryBadge(detail.category)
                             if (detail.subtitle.isNotBlank()) {
                                 Text(detail.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
@@ -327,7 +330,7 @@ private fun DetailContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DetailStat(R.string.detail_page_count_label, detail.pageCount.toString(), Modifier.weight(1f))
-                    DetailStat(R.string.detail_file_size_short, detail.fileSize.ifBlank { "—" }, Modifier.weight(1.1f))
+                    DetailStat(R.string.detail_file_size_short, detail.fileSize.ifBlank { "—" }.let { if (it == "—") it else com.buddyapps.ehreader.ui.common.formatGalleryFileSize(it) }, Modifier.weight(1.1f))
                     DetailStat(R.string.detail_language, detail.language.ifBlank { "—" }.displayLanguageLabel(), Modifier.weight(1f))
                     DetailStat(R.string.detail_favorites_count, detail.favoriteCount.toString(), Modifier.weight(0.9f))
                 }
@@ -365,6 +368,16 @@ private fun DetailContent(
             }
         }
 
+        item { CommentsSection(detail.comments) }
+
+        if (!showPreviews) {
+            item {
+                TextButton(onClick = onLoadPreviews, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.detail_load_previews))
+                }
+            }
+        }
+
         if (showPreviews) {
             item {
                 PreviewSection(
@@ -383,6 +396,40 @@ private fun DetailContent(
 }
 
 @Composable
+private fun CommentsSection(comments: List<com.buddyapps.ehreader.domain.model.GalleryComment>) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.detail_comments), style = MaterialTheme.typography.titleMedium)
+        if (comments.isEmpty()) {
+            Text(stringResource(R.string.detail_comments_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            val visible = if (expanded) comments else comments.take(3)
+            visible.forEach { comment ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(comment.author, style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            com.buddyapps.ehreader.ui.common.formatPostedAtLocal(comment.postedAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (comment.score.isNotBlank()) {
+                            Text(stringResource(R.string.detail_comment_score, comment.score), style = MaterialTheme.typography.labelSmall)
+                        }
+                        Text(comment.body, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (comments.size > 3) {
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(stringResource(if (expanded) R.string.detail_comments_hide else R.string.detail_comments_all, comments.size))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PostedDate(postedAt: String) {
     if (postedAt.isBlank()) return
     Column {
@@ -392,7 +439,7 @@ private fun PostedDate(postedAt: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = postedAt,
+            text = com.buddyapps.ehreader.ui.common.formatPostedAtLocal(postedAt),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

@@ -160,6 +160,22 @@ class AuthRepository @Inject constructor(
         }
     }
 
+    suspend fun loginWithCookies(memberId: String, passHash: String, igneous: String): LoginResult {
+        val id = memberId.trim()
+        val hash = passHash.trim()
+        if (id.isBlank() || hash.isBlank()) {
+            return LoginResult.Failure(SourceError.AuthRequired, context.getString(R.string.login_cookie_blank))
+        }
+        val headers = mutableMapOf(
+            "https://e-hentai.org/" to "ipb_member_id=$id; ipb_pass_hash=$hash",
+            "https://forums.e-hentai.org/" to "ipb_member_id=$id; ipb_pass_hash=$hash"
+        )
+        if (igneous.isNotBlank()) {
+            headers["https://exhentai.org/"] = "ipb_member_id=$id; ipb_pass_hash=$hash; igneous=${igneous.trim()}"
+        }
+        return completeBrowserLogin(headers)
+    }
+
     suspend fun completeBrowserLogin(cookieHeaders: Map<String, String>): LoginResult {
         val priorUsername = settingsRepository.getCredentials().username
         settingsRepository.clearCredentials()
@@ -276,6 +292,7 @@ class AuthRepository @Inject constructor(
     fun logout() {
         cookieJar.clearAuthCookies()
         settingsRepository.clearCredentials()
+        settingsRepository.updateSourceSite(com.buddyapps.ehreader.data.network.ImageRefererPolicy.siteAfterLogout())
         clearBrowserCookies()
         _loginStatus.value = buildCurrentStatus()
     }
