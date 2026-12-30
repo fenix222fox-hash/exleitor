@@ -33,9 +33,10 @@ O **ExLeitor** pesquisa, organiza e lê galerias do E-Hentai e do ExHentai. As c
 <p>
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/fenix222fox-hash/exleitor"><img src="docs/images/badge-obtainium.png" alt="Get it on Obtainium" height="48" /></a>
   <a href="https://appteka.org/app/344r355027"><img src="https://img.shields.io/badge/Appteka-Download-2E7D32?style=for-the-badge&logo=android&logoColor=white" alt="Baixe no Appteka" height="48" /></a>
+  <a href="https://t.me/exleitor"><img src="https://img.shields.io/badge/Telegram-Canal-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Canal no Telegram" height="48" /></a>
 </p>
 
-Os APKs ficam em [Releases](https://github.com/fenix222fox-hash/exleitor/releases). Também está no [Appteka](https://appteka.org/app/344r355027). O selo do Obtainium abre o [Obtainium](https://github.com/ImranR98/Obtainium) e adiciona este repositório, para o app acompanhar as releases. O ExLeitor ainda não está listado no IzzyOnDroid.
+Os APKs ficam em [Releases](https://github.com/fenix222fox-hash/exleitor/releases). Também está no [Appteka](https://appteka.org/app/344r355027). Novas versões, notas e APKs também saem no canal do [Telegram](https://t.me/exleitor), com um grupo para dúvidas, bugs e sugestões. O selo do Obtainium abre o [Obtainium](https://github.com/ImranR98/Obtainium) e adiciona este repositório, para o app acompanhar as releases. O ExLeitor ainda não está listado no IzzyOnDroid.
 
 - Builds estáveis aparecem como release normal
 - Builds de teste aparecem como **pre-release**
@@ -131,6 +132,7 @@ O código-fonte original do ExLeitor é licenciado sob [Apache-2.0](LICENSE). Ca
 
 - Download APKs from [Releases](https://github.com/fenix222fox-hash/exleitor/releases), including pre-releases
 - Also on [Appteka](https://appteka.org/app/344r355027)
+- Telegram channel with every release, notes and APKs, plus a discussion group: [t.me/exleitor](https://t.me/exleitor)
 - Add the repository in Obtainium with the badge in the Portuguese download section. ExLeitor is not listed on IzzyOnDroid.
 - Requires Android 8.0 or newer
 - Build with JDK 17: `./gradlew assembleDebug`
