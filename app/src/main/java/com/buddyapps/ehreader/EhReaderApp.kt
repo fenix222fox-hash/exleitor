@@ -55,6 +55,7 @@ class EhReaderApp : Application(), Configuration.Provider, ImageLoaderFactory {
             diagnosticLogger.crash(thread, error)
             previous?.uncaughtException(thread, error)
         }
+        diagnosticLogger.notePreviousCrash()
         diagnosticLogger.event(
             "app",
             "start version=${BuildConfig.VERSION_NAME} code=${BuildConfig.VERSION_CODE} sdk=${android.os.Build.VERSION.SDK_INT} device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"

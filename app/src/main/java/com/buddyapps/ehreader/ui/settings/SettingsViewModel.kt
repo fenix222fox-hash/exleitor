@@ -140,7 +140,7 @@ class SettingsViewModel @Inject constructor(
         authRepository.logout()
         hentaiSource.clearImageCaches()
         clearImageCache()
-        diagnostics.record(DiagnosticOperation.LOGIN, DiagnosticOutcome.SUCCESS)
+        diagnostics.record(DiagnosticOperation.LOGOUT, DiagnosticOutcome.SUCCESS)
         diagnostics.event("session", "logout source=e_hentai caches_cleared")
         _loginError.value = null
         _message.value = R.string.settings_logout_done

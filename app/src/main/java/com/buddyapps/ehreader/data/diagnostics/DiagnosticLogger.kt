@@ -48,13 +48,20 @@ class DiagnosticLogger @Inject constructor(
     }
 
     fun crash(thread: Thread, error: Throwable) {
-        if (!isEnabled()) return
         val writer = StringWriter()
         error.printStackTrace(PrintWriter(writer))
-        appendSync("crash thread=${thread.name}\n${LogRedactor.redact(writer.toString())}")
+        val detail = LogRedactor.redact("crash thread=${thread.name} exception=${error.javaClass.name} message=${error.message.orEmpty()}\n${writer}")
+        appendSync(detail)
         runCatching {
             logDir.mkdirs()
-            File(logDir, "crash.log").writeText(LogRedactor.redact(writer.toString()))
+            File(logDir, "crash.log").writeText(detail)
+        }
+    }
+
+    fun notePreviousCrash() {
+        val crashFile = File(logDir, "crash.log")
+        if (crashFile.isFile && crashFile.length() > 0L) {
+            appendSync("previous crash file present")
         }
     }
 
@@ -117,7 +124,7 @@ class DiagnosticLogger @Inject constructor(
 
 enum class DiagnosticOperation(val code: String) {
     APP_START("app_start"), SEARCH("search"), POPULAR("popular"), GALLERY_DETAIL("gallery_detail"),
-    READER_CHUNK("reader_chunk"), IMAGE_RESOLVE("image_resolve"), LOGIN("login"), FAVORITE("favorite"), DOWNLOAD("download"), DIAGNOSTIC_EXPORT("diagnostic_export"), SETTINGS_CHANGE("settings_change"), BACKUP("backup"), BETA_IMAGE_RETRY("image_retry")
+    READER_CHUNK("reader_chunk"), IMAGE_RESOLVE("image_resolve"), LOGIN("login"), LOGOUT("logout"), FAVORITE("favorite"), DOWNLOAD("download"), DIAGNOSTIC_EXPORT("diagnostic_export"), SETTINGS_CHANGE("settings_change"), BACKUP("backup"), BETA_IMAGE_RETRY("image_retry")
 }
 
 enum class DiagnosticOutcome(val code: String) {
